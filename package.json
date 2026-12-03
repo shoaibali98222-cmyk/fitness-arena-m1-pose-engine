@@ -1,0 +1,24 @@
+{
+  "name": "@fitness-arena/pose-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Framework-independent push-up tracking engine. Consumes MediaPipe landmarks, emits phases and rep counts.",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.web.json --noEmit",
+    "build:web": "node tools/build-web.ts",
+    "web": "npm run build:web && node tools/serve.ts dist",
+    "check": "npm run typecheck && npm test && npm run build:web",
+    "replay": "node tools/replay.ts",
+    "smoke:browser": "node tools/browser-smoke.mjs"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "devDependencies": {
+    "typescript": ">=5.8.0",
+    "@types/node": ">=22.18.0"
+  }
+}

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Fitness Arena · camera test</title>
+  <style>
+    :root {
+      --bg: #f6f7f9; --card: #ffffff; --text: #14181f; --muted: #5b6573; --line: #d9dde3;
+      --accent: #1f5fd6; --accent-text: #ffffff; --good: #1b7a45; --warn: #9a6400; --bad: #b3261e;
+      --gauge-bg: #e8ebef; color-scheme: light dark;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #11151b; --card: #1a2029; --text: #e8ebef; --muted: #98a2b0; --line: #2b333f;
+        --accent: #5b8def; --accent-text: #0b1220; --good: #4cc27f; --warn: #e3a93b; --bad: #f07a72; --gauge-bg: #28303b; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.45;
+      padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+    main { max-width: 720px; margin: 0 auto; display: grid; gap: 12px; }
+    h1 { font-size: 1.15rem; margin: 4px 0 0; }
+    h2 { font-size: 0.95rem; margin: 0 0 8px; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin: 0; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+    ol, ul { margin: 6px 0 0; padding-left: 20px; } li { margin: 3px 0; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 10px; }
+    label { display: grid; gap: 3px; font-size: 0.8rem; color: var(--muted); }
+    select, input, textarea, button { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+    textarea { width: 100%; min-height: 56px; resize: vertical; }
+    button { cursor: pointer; }
+    button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    .note { font-size: 0.8rem; color: var(--muted); margin-top: 8px; }
+    .error { border-color: var(--bad); }
+    .error h2 { color: var(--bad); }
+    details { margin-top: 8px; font-size: 0.8rem; color: var(--muted); } pre { white-space: pre-wrap; word-break: break-word; margin: 6px 0 0; }
+    .stage { position: relative; background: #0b0d10; border-radius: 10px; overflow: hidden; }
+    .stage video, .stage canvas { display: block; width: 100%; height: auto; }
+    .stage canvas { position: absolute; inset: 0; }
+    .mirror video, .mirror canvas { transform: scaleX(-1); }
+    .live { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; align-items: center; }
+    .reps { font-size: 3.2rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; grid-row: span 3; }
+    .reps.pulse { animation: pulse 0.35s ease-out; }
+    @keyframes pulse { from { transform: scale(1.18); } to { transform: scale(1); } }
+    .kv { font-size: 0.9rem; } .kv b { font-weight: 600; }
+    .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; border: 1px solid currentColor; }
+    .badge.good { color: var(--good); } .badge.degraded { color: var(--warn); } .badge.lost { color: var(--bad); } .badge.none { color: var(--muted); }
+    .headline { grid-column: 1 / -1; font-size: 1rem; font-weight: 600; margin-top: 4px; }
+    .bar { position: relative; height: 10px; background: var(--gauge-bg); border-radius: 6px; overflow: hidden; }
+    .bar > i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); width: 0; }
+    .gauge { position: relative; height: 14px; background: var(--gauge-bg); border-radius: 6px; margin-top: 6px; }
+    .gauge > i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: 0.85; border-radius: 6px; width: 0; }
+    .gauge > s { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--muted); }
+    .small { font-size: 0.78rem; color: var(--muted); }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Fitness Arena · camera test</h1>
+    <p class="sub">M1 pose engine test build. For testers, not the final product.</p>
+  </div>
+
+  <section class="card" id="setup">
+    <h2>How to run a test</h2>
+    <ol>
+      <li>Prop the phone on a stable surface <b>in front of you</b>, so your head, shoulders and both hands stay in view during the whole movement.</li>
+      <li>Press <b>Start</b> and allow the camera. The first start downloads the pose model, so it needs internet.</li>
+      <li>Get into the <b>top position</b> (arms straight) and hold still for about 2 seconds until it says calibrated.</li>
+      <li>Do your push-ups and <b>count them yourself</b>.</li>
+      <li>Press <b>Stop</b>, enter your count, then download the trace file.</li>
+    </ol>
+    <div class="row">
+      <label>Camera
+        <select id="facing"><option value="user" selected>Front camera (faces you)</option><option value="environment">Back camera</option></select>
+      </label>
+      <label>Camera position
+        <select id="view"><option value="front" selected>In front of me</option><option value="side">At my side</option><option value="other">Other</option></select>
+      </label>
+      <button class="primary" id="start">Start</button>
+    </div>
+    <label style="margin-top:10px">Notes for this test (optional: lighting, distance, clothing)
+      <textarea id="notes" maxlength="500"></textarea>
+    </label>
+    <p class="note">Privacy: camera video is processed on this device and is never recorded or uploaded. Only body-landmark coordinates are saved, and only if you download the trace. Nothing is sent anywhere automatically.</p>
+    <p class="note" id="statusLine" role="status"></p>
+  </section>
+
+  <section class="card error" id="errorBox" hidden role="alert">
+    <h2 id="errorTitle"></h2>
+    <ul id="errorSteps"></ul>
+    <details><summary>Technical detail</summary><pre id="errorDetail"></pre></details>
+  </section>
+
+  <section id="stage" class="stage" hidden>
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+  </section>
+
+  <section class="card" id="live" hidden>
+    <div class="live">
+      <div class="reps" id="reps">0</div>
+      <div class="kv">Phase: <b id="phase">–</b></div>
+      <div class="kv">Tracking: <span class="badge none" id="tracking">–</span> <span class="small" id="trackingWhy"></span></div>
+      <div class="kv small" id="stats"></div>
+      <div class="headline" id="headline"></div>
+    </div>
+    <div class="bar" id="calBar" style="margin-top:8px" hidden><i id="calFill"></i></div>
+    <div class="gauge" id="gauge" hidden aria-label="Arm span relative to top position"><i id="gaugeFill"></i><s id="gTop"></s><s id="gBottom"></s></div>
+    <p class="small" id="gaugeNote" hidden>Bar: how far your arms have lowered (full = top position). Lines mark the thresholds for top and bottom.</p>
+    <div class="row">
+      <button id="stop" disabled>Stop</button>
+      <button id="recal" disabled>Restart calibration (resets count)</button>
+    </div>
+  </section>
+
+  <section class="card" id="finish" hidden>
+    <h2>Test finished</h2>
+    <p class="kv" id="summary"></p>
+    <label>Your own count of the push-ups you did
+      <input id="manual" inputmode="numeric" autocomplete="off" placeholder="e.g. 10" />
+    </label>
+    <p class="small" id="manualMsg"></p>
+    <p class="kv" id="compare"></p>
+    <div class="row">
+      <button class="primary" id="download">Download trace</button>
+      <button id="copy">Copy trace JSON</button>
+      <button id="again">New test</button>
+    </div>
+    <p class="note">The trace contains only landmark coordinates, timestamps, device info and your notes. No images or video.</p>
+  </section>
+</main>
+<script type="module" src="./web/src/main.js"></script>
+</body>
+</html>
