@@ -1,3 +1,4 @@
+M2 Stage 0 is deployed separately from the M1 production branch.
 # Pose Engine (M1, stage 1)
 
 Framework-independent push-up tracking. Input: MediaPipe pose landmarks. Output: phase, rep count, tracking quality, events.
