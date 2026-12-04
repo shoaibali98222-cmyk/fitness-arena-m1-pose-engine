@@ -1,0 +1,4 @@
+
+[context.m2-stage0]
+  command = "npm run app:build"
+  publish = "dist-app"
