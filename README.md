@@ -98,6 +98,37 @@ Use `?model=full` in the URL to try the Full model for an experiment (default Li
 4. Is either elbow angle (2D or 3D world) a usable secondary signal?
 5. Both shoulders must be visible to get scale (held up to 500 ms). Counting without both shoulders is not supported.
 
+## M2 web app (in progress: Stage 0 skeleton)
+Frontend first, mock data, backend later. The M1 engine in `src/` is imported unchanged (`@engine` alias); nothing in `src/` knows about the app.
+
+    app/                 Vite + React 19 + TypeScript + Tailwind 4 SPA
+      src/nav.ts           navigation model (pure TS, unit-tested)
+      src/components/      AppShell (sidebar on desktop, bottom tabs on phones), Icon, PlaceholderPage
+      src/pages/           DevStatus (/dev), NotFound
+      public/              favicon, _redirects (Netlify SPA fallback), lab/ (generated, git-ignored)
+      vite.config.ts       serves the M1 lab at /lab/ in dev and preview
+    web/, tools/         the M1 developer lab and tooling, unchanged
+
+Stage 0 contains only the shell, routing, design tokens and placeholder screens. Dashboard, missions, rankings, workout and multiplayer screens arrive in later stages (see `src/nav.ts`).
+
+### Commands
+    npm install
+    npm run app:dev        # builds the lab into app/public/lab, then starts Vite (http://localhost:5173)
+    npm run app:typecheck  # tsc for the app (React types) and the Vite config
+    npm run app:build      # lab + Vite production build -> dist-app/, then verifies it
+    npm run app:preview    # serve dist-app/ locally
+    npm run check:m2       # everything: M1 check + app typecheck + app build
+
+`/lab/` is the existing M1 developer lab (camera test and trace export). It is a separate static page, so link to it with a normal `<a href>`, not the router.
+
+### Output folders and the live M1 deployment
+- `dist/` is still the **M1** build (`npm run build:web`, `npm run web`, `npm run check` are unchanged and do not need the new dependencies). Keep Netlify pointed at it until M2 is verified.
+- `dist-app/` is the **M2** build. To cut Netlify over later, change the site settings to build command `npm run app:build`, publish directory `dist-app` (the SPA fallback is already in `app/public/_redirects`, and the lab is included at `/lab/`). To roll back, restore the previous settings or the `m1-baseline` tag.
+- Before merging to the production branch, run `npm install` and commit the updated `package-lock.json`.
+
+### Dependencies (pinned)
+Exact: `react`, `react-dom` 19.2.8; `tailwindcss` and `@tailwindcss/vite` 4.3.3 (must match each other). Major-bounded: `vite` ^7.1, `@vitejs/plugin-react` ^5, `react-router-dom` ^7, `@types/react` and `@types/react-dom` ^19. `package-lock.json` is what pins the exact resolved versions.
+
 ## Dev
 Requires Node >= 22.18 (runs TypeScript natively).
 
@@ -109,6 +140,7 @@ Requires Node >= 22.18 (runs TypeScript natively).
     npm run check          # typecheck + tests + build
     npm run replay -- trace.json [--config overrides.json] [--verbose]
     npm run smoke:browser  # optional real-browser smoke test (needs Playwright)
+    # M2 commands: see "M2 web app" above
 
 ## Next
 M2 product frontend (React, self-hosted model, polished UI), after M3 real-data validation of counting accuracy and threshold tuning.

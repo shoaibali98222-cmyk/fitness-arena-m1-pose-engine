@@ -1,7 +1,8 @@
 /**
- * Builds the camera test page into dist/ with the project's own TypeScript compiler:
- * no bundler, no extra dependencies. dist/ is a plain static site (deployable as-is).
- *   node tools/build-web.ts
+ * Builds the camera test page ("M1 lab") with the project's own TypeScript compiler:
+ * no bundler, no extra dependencies. The output is a plain static site (deployable as-is).
+ *   node tools/build-web.ts [outDir]      default outDir: dist  (the M1 build, unchanged)
+ * The M2 app build passes app/public/lab so the lab is served at /lab/.
  */
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
@@ -27,7 +28,14 @@ function findTsc(): string {
 }
 const tscBin = findTsc();
 
-rmSync(path.join(root, "dist"), { recursive: true, force: true });
-execFileSync(process.execPath, [tscBin, "-p", "tsconfig.web.json"], { cwd: root, stdio: "inherit" });
-copyFileSync(path.join(root, "web", "index.html"), path.join(root, "dist", "index.html"));
-console.log("Built dist/ (open dist/index.html through a server: npm run web)");
+const outArg = process.argv[2] ?? "dist";
+const outDir = path.resolve(root, outArg);
+if (outDir === root || !outDir.startsWith(root + path.sep)) {
+  throw new Error(`Output directory must be a sub-folder of the project: ${outArg}`);
+}
+
+rmSync(outDir, { recursive: true, force: true });
+execFileSync(process.execPath, [tscBin, "-p", "tsconfig.web.json", "--outDir", outDir], { cwd: root, stdio: "inherit" });
+copyFileSync(path.join(root, "web", "index.html"), path.join(outDir, "index.html"));
+console.log(`Built ${path.relative(root, outDir).split(path.sep).join("/")}/` +
+  (outArg === "dist" ? " (open it through a server: npm run web)" : ""));
