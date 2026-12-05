@@ -1,0 +1,41 @@
+{
+  "name": "@fitness-arena/pose-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Fitness Arena: framework-independent push-up pose engine (M1), developer lab, and the M2 web app.",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.web.json --noEmit",
+    "build:web": "node tools/build-web.ts",
+    "web": "npm run build:web && node tools/serve.ts dist",
+    "check": "npm run typecheck && npm test && npm run build:web",
+    "replay": "node tools/replay.ts",
+    "smoke:browser": "node tools/browser-smoke.mjs",
+    "build:lab": "node tools/build-web.ts app/public/lab",
+    "app:dev": "npm run build:lab && vite --config app/vite.config.ts",
+    "app:typecheck": "tsc -p app/tsconfig.json && tsc -p app/tsconfig.node.json",
+    "app:build": "npm run build:lab && vite build --config app/vite.config.ts && node tools/verify-app-build.ts",
+    "app:preview": "vite preview --config app/vite.config.ts",
+    "check:m2": "npm run check && npm run app:typecheck && npm run app:build"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.3",
+    "@types/node": ">=22.18.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "tailwindcss": "4.3.3",
+    "typescript": ">=5.8.0",
+    "vite": "^7.1.0"
+  },
+  "dependencies": {
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "react-router-dom": "^7.0.0"
+  }
+}

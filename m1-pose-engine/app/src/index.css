@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens. Components use semantic utilities (bg-canvas, bg-surface, bg-raised, text-ink,
+ * text-muted, border-line, bg-accent, text-energy ...), so the theme is defined in one place.
+ * The app is dark by default. Set <html data-theme="light"> for the light palette (a switch can be added later).
+ * One accent (blue) for actions and progress, amber for streaks, green for completion. No gradients or glows.
+ */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-energy: var(--energy);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+  --canvas: #0d1117;
+  --surface: #151b23;
+  --raised: #1d2530;
+  --line: #252e3a;
+  --ink: #e8ecf1;
+  --muted: #97a3b2;
+  --accent: #5b8def;
+  --accent-ink: #0b1220;
+  --accent-soft: #18284a;
+  --success: #3fb97a;
+  --warning: #e3a93b;
+  --danger: #ef6b62;
+  --energy: #f0a23b;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f4f6f8;
+  --surface: #ffffff;
+  --raised: #eef1f4;
+  --line: #d9dee5;
+  --ink: #14181f;
+  --muted: #566170;
+  --accent: #1f5fd6;
+  --accent-ink: #ffffff;
+  --accent-soft: #e6eefc;
+  --success: #1b7a45;
+  --warning: #9a6400;
+  --danger: #b3261e;
+  --energy: #b86e00;
+}
+
+body {
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

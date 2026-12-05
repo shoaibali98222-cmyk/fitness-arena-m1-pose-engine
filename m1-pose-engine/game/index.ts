@@ -1,0 +1,9 @@
+// Pure game rules: no React, no DOM, no storage, no clock (callers pass `now`).
+// Framework-independent on purpose, so a server can reuse it later.
+export * from "./dates.ts";
+export * from "./types.ts";
+export * from "./levels.ts";
+export * from "./missions.ts";
+export * from "./stats.ts";
+export * from "./achievements.ts";
+export * from "./dashboard.ts";

@@ -1,4 +1,3 @@
-M2 Stage 0 is deployed separately from the M1 production branch.
 # Pose Engine (M1, stage 1)
 
 Framework-independent push-up tracking. Input: MediaPipe pose landmarks. Output: phase, rep count, tracking quality, events.
@@ -110,7 +109,19 @@ Frontend first, mock data, backend later. The M1 engine in `src/` is imported un
       vite.config.ts       serves the M1 lab at /lab/ in dev and preview
     web/, tools/         the M1 developer lab and tooling, unchanged
 
-Stage 0 contains only the shell, routing, design tokens and placeholder screens. Dashboard, missions, rankings, workout and multiplayer screens arrive in later stages (see `src/nav.ts`).
+Real screens so far: the **Dashboard** (welcome, level and XP, daily missions, workout overview, weekly activity, achievements, quick navigation). Missions, Rankings, Workout and Multiplayer are still placeholders; the stage each belongs to is recorded in `app/src/nav.ts` and is unchanged.
+
+The dashboard runs on **sample data** (a deterministic mock history relative to today), behind a repository interface (`app/src/data/repository.ts`), so a real API can replace it later without touching the screens.
+
+    game/                pure TypeScript game rules: dates, XP and levels, daily missions,
+                         streaks and stats, achievements, dashboard view-model. No React, DOM,
+                         storage or clock (callers pass `now`), so a server can reuse it later.
+    app/src/data/        repository interface, mock data generator, mock repository, useDashboard hook
+    app/src/lib/format.ts  pure presentation helpers (greeting, dates, numbers)
+    app/src/components/ui/        Card, ProgressBar, Chip, Avatar, StatTile
+    app/src/components/dashboard/ the dashboard sections and DashboardView
+
+Game-balance numbers (XP per rep, level curve, mission targets, level titles) are provisional defaults in `game/`; tune them with real usage. The app is dark by default; `data-theme="light"` on `<html>` switches to the light palette.
 
 ### Commands
     npm install

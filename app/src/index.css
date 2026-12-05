@@ -1,13 +1,16 @@
 @import "tailwindcss";
 
 /*
- * Design tokens. Components use semantic utilities (bg-canvas, text-ink, border-line, bg-accent ...)
- * so light/dark is handled in one place. Dark follows the system setting; set
- * <html data-theme="light|dark"> to override (a theme switch can be added later).
+ * Design tokens. Components use semantic utilities (bg-canvas, bg-surface, bg-raised, text-ink,
+ * text-muted, border-line, bg-accent, text-energy ...), so the theme is defined in one place.
+ * The app is dark by default. Set <html data-theme="light"> for the light palette (a switch can be added later).
+ * Warm graphite surfaces, one muted green accent for actions and progress, soft white text.
+ * A muted sand tone marks streaks and the demo notice. No gradients, glows or shadows.
  */
 @theme inline {
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
+  --color-raised: var(--raised);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-line: var(--line);
@@ -17,54 +20,42 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
+  --color-energy: var(--energy);
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 :root {
-  color-scheme: light;
-  --canvas: #f6f7f9;
-  --surface: #ffffff;
-  --ink: #14181f;
-  --muted: #5b6573;
-  --line: #d9dde3;
-  --accent: #1f5fd6;
-  --accent-ink: #ffffff;
-  --accent-soft: #e6eefc;
-  --success: #1b7a45;
-  --warning: #9a6400;
-  --danger: #b3261e;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --canvas: #11151b;
-    --surface: #1a2029;
-    --ink: #e8ebef;
-    --muted: #98a2b0;
-    --line: #2b333f;
-    --accent: #5b8def;
-    --accent-ink: #0b1220;
-    --accent-soft: #1c2a44;
-    --success: #4cc27f;
-    --warning: #e3a93b;
-    --danger: #f07a72;
-  }
-}
-
-:root[data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #11151b;
-  --surface: #1a2029;
-  --ink: #e8ebef;
-  --muted: #98a2b0;
-  --line: #2b333f;
-  --accent: #5b8def;
-  --accent-ink: #0b1220;
-  --accent-soft: #1c2a44;
-  --success: #4cc27f;
-  --warning: #e3a93b;
-  --danger: #f07a72;
+  --canvas: #161715;
+  --surface: #1f2120;
+  --raised: #282b29;
+  --line: #34372f;
+  --ink: #f2f0ea;
+  --muted: #9b9c93;
+  --accent: #7fa86c;
+  --accent-ink: #11150e;
+  --accent-soft: #263222;
+  --success: #8fb07f;
+  --warning: #cfa95f;
+  --danger: #d9776e;
+  --energy: #c9a766;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f5f4f0;
+  --surface: #ffffff;
+  --raised: #eeede8;
+  --line: #d9d8d0;
+  --ink: #1b1d19;
+  --muted: #5d5f57;
+  --accent: #3e6b33;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3ecdd;
+  --success: #2f6b3a;
+  --warning: #8a6a24;
+  --danger: #a53d35;
+  --energy: #7d6125;
 }
 
 body {

@@ -3,14 +3,17 @@ import { Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell.tsx";
 import { PlaceholderPage } from "./components/PlaceholderPage.tsx";
 import { NAV_ITEMS, DEV_PATH } from "./nav.ts";
+import { Dashboard } from "./pages/Dashboard.tsx";
 import { DevStatus } from "./pages/DevStatus.tsx";
 import { NotFound } from "./pages/NotFound.tsx";
 
 /**
- * Route table. Each stage replaces a placeholder here with the real page,
- * e.g. { "/": <Dashboard /> } in Stage 2.
+ * Route table. A path listed here renders its real page; every other nav item still shows a placeholder.
+ * Real so far: the Dashboard.
  */
-const PAGES: Record<string, ReactNode> = {};
+const PAGES: Record<string, ReactNode> = {
+  "/": <Dashboard />,
+};
 
 export function App() {
   return (
