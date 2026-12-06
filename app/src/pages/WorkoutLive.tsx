@@ -11,6 +11,7 @@ import type { LiveError, LiveStage } from "../workout/liveController.ts";
 import { LiveWorkout, describeLiveProblem, type LiveView, type WorkoutSnapshot } from "../workout/liveWiring.ts";
 import type { RunPhase } from "../workout/workoutRun.ts";
 import type { CountdownView } from "../workout/readyCountdown.ts";
+import { saveBetaSummary, type SaveOutcome } from "../workout/betaHistory.ts";
 import { rejectionMessage } from "../workout/workoutFeedback.ts";
 import { DISCARD_PROMPT, shouldBlockNavigation } from "../workout/workoutGuard.ts";
 
@@ -48,6 +49,8 @@ export function WorkoutLive() {
   const [phase, setPhase] = useState<RunPhase>("idle");
   const [countdown, setCountdown] = useState<CountdownView>({ state: "off", secondsLeft: 0 });
   const [readDepth] = useState(() => () => latest.current?.depth ?? null);
+  const [saveOutcome, setSaveOutcome] = useState<SaveOutcome | null>(null);
+  const savedSummaries = useRef(new WeakSet<object>()); // one summary object per finished attempt: never saved twice
   const [snap, setSnap] = useState<WorkoutSnapshot>({ phase: "idle", reps: 0, elapsedMs: 0, rejection: null, failure: null, summary: null });
 
   const [workout] = useState(() =>
@@ -125,6 +128,14 @@ export function WorkoutLive() {
   const stayOnWorkout = () => {
     if (blocker.state !== "blocked") return;
     blocker.reset();
+  };
+
+  // Saving happens only here: the explicit Finish press. finish() returns the summary once; a repeat returns null.
+  const handleFinish = () => {
+    const summary = workout.finish();
+    if (!summary || savedSummaries.current.has(summary)) return;
+    savedSummaries.current.add(summary);
+    setSaveOutcome(saveBetaSummary(summary));
   };
 
   const readiness = view?.ready === true && stage === "running";
@@ -264,7 +275,7 @@ export function WorkoutLive() {
             onCancel={() => workout.cancelCalibration()}
             onPause={() => workout.pause()}
             onResume={() => workout.resume()}
-            onFinish={() => workout.finish()}
+            onFinish={handleFinish}
             onDismiss={() => workout.dismissSummary()}
           />
         </div>
@@ -273,7 +284,14 @@ export function WorkoutLive() {
       {showSummary && snap.summary && (
         <div className="absolute inset-0 z-10 overflow-y-auto bg-canvas px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] md:grid md:place-items-center">
           <div className="mx-auto w-full max-w-md">
-            <WorkoutSummary summary={snap.summary} onStartAnother={() => workout.dismissSummary()} />
+            <WorkoutSummary
+              summary={snap.summary}
+              saveOutcome={saveOutcome}
+              onStartAnother={() => {
+                setSaveOutcome(null);
+                workout.dismissSummary();
+              }}
+            />
           </div>
         </div>
       )}

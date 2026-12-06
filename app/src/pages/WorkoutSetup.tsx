@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { Icon } from "../components/Icon.tsx";
 import { Chip } from "../components/ui/Chip.tsx";
+import { HISTORY_PATH } from "../workout/betaHistory.ts";
 import { EXERCISE, LIVE_PATH, POSITIONING_STEPS, READINESS_ITEMS, START_NOTE } from "../workout/setupContent.ts";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
@@ -73,6 +74,12 @@ export function WorkoutSetup() {
           className={`flex w-full items-center justify-center rounded-xl border border-line px-4 py-3 text-sm font-medium text-ink transition-colors hover:bg-raised ${focusRing}`}
         >
           Back to Dashboard
+        </Link>
+        <Link
+          to={HISTORY_PATH}
+          className={`flex w-full items-center justify-center rounded-xl px-4 py-2 text-sm font-medium text-muted underline underline-offset-2 hover:text-ink ${focusRing}`}
+        >
+          Beta workout history
         </Link>
       </div>
     </div>
