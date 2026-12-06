@@ -1,5 +1,6 @@
 import { version as reactVersion } from "react";
 import { PushUpEngine } from "@engine";
+import { M1ReuseCheck } from "../components/dev/M1ReuseCheck.tsx";
 import { LAB_PATH } from "../nav.ts";
 
 /**
@@ -31,7 +32,8 @@ export function DevStatus() {
           </div>
         ))}
       </dl>
-      <p className="mt-6 text-sm">
+      <M1ReuseCheck />
+      <p className="mt-8 text-sm">
         The M1 developer lab (camera test and trace export) is still available at{" "}
         <a href={LAB_PATH} className="font-medium text-accent underline underline-offset-2">{LAB_PATH}</a>.
       </p>
