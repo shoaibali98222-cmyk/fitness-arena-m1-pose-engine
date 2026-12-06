@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router-dom";
 import { LiveCameraView, type StatusTone } from "../components/workout/LiveCameraView.tsx";
+import { DepthMeter } from "../components/workout/DepthMeter.tsx";
 import { WorkoutControls } from "../components/workout/WorkoutControls.tsx";
 import { WorkoutStats } from "../components/workout/WorkoutStats.tsx";
 import { WorkoutSummary } from "../components/workout/WorkoutSummary.tsx";
@@ -46,6 +47,7 @@ export function WorkoutLive() {
   const [view, setView] = useState<LiveView | null>(null);
   const [phase, setPhase] = useState<RunPhase>("idle");
   const [countdown, setCountdown] = useState<CountdownView>({ state: "off", secondsLeft: 0 });
+  const [readDepth] = useState(() => () => latest.current?.depth ?? null);
   const [snap, setSnap] = useState<WorkoutSnapshot>({ phase: "idle", reps: 0, elapsedMs: 0, rejection: null, failure: null, summary: null });
 
   const [workout] = useState(() =>
@@ -246,6 +248,8 @@ export function WorkoutLive() {
             )}
           </LiveCameraView>
         </div>
+
+        <DepthMeter read={readDepth} phase={phase} />
 
         <div className="shrink-0 rounded-xl border border-line bg-surface p-3">
           <WorkoutControls

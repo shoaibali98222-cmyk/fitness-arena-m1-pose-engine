@@ -17,6 +17,7 @@ import { createSharedResource } from "./sharedResource.ts";
 import { WorkoutRun, type RejectReason, type RunPhase, type RunSummary } from "./workoutRun.ts";
 import { isUnfinished } from "./workoutGuard.ts";
 import { ReadyCountdown, type CountdownView } from "./readyCountdown.ts";
+import { DepthTracker, type DepthView } from "./depthMeter.ts";
 
 /** What the page needs for each analysed frame. Tracking is M1's status; calibration is M1's own hint. */
 export interface LiveView {
@@ -26,6 +27,8 @@ export interface LiveView {
   feedback: Feedback;
   calibrationHint: string | null;
   calibrationProgress: number | null;
+  /** Depth meter reading from the engine's own signal (see depthMeter.ts). */
+  depth: DepthView;
 }
 
 export interface WorkoutSnapshot {
@@ -63,6 +66,7 @@ export class LiveWorkout {
   private attemptSeq = 0;
   private readiness: ReadinessState = INITIAL_READINESS;
   private lastPhase: RunPhase = "idle";
+  private readonly depth = new DepthTracker(); // reads the engine's result only; never counts
   private readonly countdown = new ReadyCountdown(); // decides when startWorkout() runs; owns no timers
 
   constructor(opts: LiveWorkoutOptions) {
@@ -101,6 +105,7 @@ export class LiveWorkout {
     const run = new WorkoutRun(`beta-${++this.attemptSeq}`);
     const session = new PushUpSession(); // one PushUpSession per attempt
     run.begin();
+    this.depth.reset();
     this.attempt = { run, session };
     session.start(); // M1 calibration begins. Called exactly once for this attempt.
     this.emit();
@@ -234,6 +239,7 @@ export class LiveWorkout {
       hasPose: framing.state !== "no_pose",
       calibrationHint: result.calibration?.hint ?? null,
       calibrationProgress: result.calibration?.progress ?? null,
+      depth: this.depth.update(result, session.engine.config),
       feedback: liveFeedback({ paused: false, framing, ready: this.readiness.ready, frame: result }),
     });
     if (!live) {
