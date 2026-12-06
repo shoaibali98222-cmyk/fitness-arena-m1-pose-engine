@@ -32,6 +32,11 @@ export interface EngineConfig {
   calibrationMaxCv: number;
   /** Fraction of calibration frames a side must be 'good' to be locked in. */
   calibrationMinSideCoverage: number;
+  /** Longest single bad-tracking gap tolerated during calibration. PROVISIONAL: 400 ms, not tuned on real data. */
+  calibrationMaxGapMs: number;
+  /** Total bad-tracking time allowed inside one hold window, as a fraction of calibrationHoldMs (0.3 x 1500 = 450 ms).
+   *  Must be at least calibrationMaxGapMs / calibrationHoldMs so one maximal gap fits. Stops repeated gaps adding up. PROVISIONAL. */
+  calibrationMaxGapFraction: number;
   /** Min extended arm span in shoulder widths. Expected ~1.5 (arm ~0.6 m / shoulder width ~0.4 m); half of that. */
   calibrationMinTopSpan: number;
   /** Hip drop below shoulders, in shoulder widths, above which the pose looks upright (standing ~1.2, plank ~0.1). */
@@ -71,6 +76,8 @@ export const DEFAULT_CONFIG: EngineConfig = {
   calibrationMinSamples: 12,
   calibrationMaxCv: 0.1,
   calibrationMinSideCoverage: 0.8,
+  calibrationMaxGapMs: 400,
+  calibrationMaxGapFraction: 0.3,
   calibrationMinTopSpan: 0.75,
   plankMaxHipDrop: 0.6,
   requireHipsForCalibration: false,
