@@ -1,28 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useBlocker } from "react-router-dom";
-import { Card } from "../components/ui/Card.tsx";
-import { Chip } from "../components/ui/Chip.tsx";
-import { LiveCameraView } from "../components/workout/LiveCameraView.tsx";
+import { useBlocker } from "react-router-dom";
+import { LiveCameraView, type StatusTone } from "../components/workout/LiveCameraView.tsx";
 import { WorkoutControls } from "../components/workout/WorkoutControls.tsx";
+import { WorkoutStats } from "../components/workout/WorkoutStats.tsx";
 import { WorkoutSummary } from "../components/workout/WorkoutSummary.tsx";
 import type { FriendlyError } from "../workout/m1Bridge.ts";
 import { calibrationHintText } from "../workout/m1Bridge.ts";
 import type { LiveError, LiveStage } from "../workout/liveController.ts";
 import { LiveWorkout, describeLiveProblem, type LiveView, type WorkoutSnapshot } from "../workout/liveWiring.ts";
 import type { RunPhase } from "../workout/workoutRun.ts";
+import type { CountdownView } from "../workout/readyCountdown.ts";
+import { rejectionMessage } from "../workout/workoutFeedback.ts";
 import { DISCARD_PROMPT, shouldBlockNavigation } from "../workout/workoutGuard.ts";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
-
-const STAGE_CHIP: Record<LiveStage, string> = {
-  idle: "Preparing",
-  "starting-camera": "Starting camera",
-  "waiting-video": "Waiting for video",
-  "loading-model": "Loading pose model",
-  running: "Camera live",
-  error: "Needs attention",
-  stopped: "Stopped",
-};
 
 function statusText(stage: LiveStage, problem: FriendlyError | null, view: LiveView | null, phase: RunPhase): string {
   switch (stage) {
@@ -54,6 +45,7 @@ export function WorkoutLive() {
   const [problem, setProblem] = useState<FriendlyError | null>(null);
   const [view, setView] = useState<LiveView | null>(null);
   const [phase, setPhase] = useState<RunPhase>("idle");
+  const [countdown, setCountdown] = useState<CountdownView>({ state: "off", secondsLeft: 0 });
   const [snap, setSnap] = useState<WorkoutSnapshot>({ phase: "idle", reps: 0, elapsedMs: 0, rejection: null, failure: null, summary: null });
 
   const [workout] = useState(() =>
@@ -86,6 +78,15 @@ export function WorkoutLive() {
       setView(latest.current);
       setSnap(workout.snapshot());
     }, 250);
+    return () => window.clearInterval(timer);
+  }, [workout]);
+
+  // The countdown display follows the clock, so it needs a faster refresh. It only re-renders when the shown value changes.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const c = workout.countdownView();
+      setCountdown((prev) => (prev.state === c.state && prev.secondsLeft === c.secondsLeft ? prev : c));
+    }, 100);
     return () => window.clearInterval(timer);
   }, [workout]);
 
@@ -125,85 +126,156 @@ export function WorkoutLive() {
   };
 
   const readiness = view?.ready === true && stage === "running";
-  const canRetry = stage === "error";
   const toggleSkeleton = () => {
     skeletonRef.current = !skeletonRef.current;
     setSkeleton(skeletonRef.current);
   };
 
+  // The live workout is a full-screen layout: lock page scroll behind it and restore it on leave.
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+
+  // Which of steps 2 to 4 is showing. The camera view stays mounted in all of them, so the camera lifecycle is untouched.
+  const showSummary = phase === "finished" && snap.summary !== null;
+  const inWorkout = phase === "calibrating" || phase === "active" || phase === "paused";
+
+  // One short status line for the camera overlay. A rejected rep is shown only while the workout is active.
+  let pillText = statusText(stage, problem, view, phase);
+  if (phase === "active" && snap.rejection) pillText = rejectionMessage(snap.rejection);
+  const level = view?.feedback.level;
+  const pillTone: StatusTone =
+    stage === "error" ? "error"
+    : stage !== "running" ? "info"
+    : phase === "active" && snap.rejection ? "warning"
+    : level === "good" || level === "warning" || level === "error" ? level
+    : "info";
+
+  // Bottom-bar guidance: what is wrong, or what to do next. Always shown, so a disabled Start is always explained.
+  let guidance: string;
+  let guidanceTone: StatusTone = "info";
+  if (phase === "calibrating") {
+    guidance = view?.calibrationHint
+      ? calibrationHintText(view.calibrationHint)
+      : "Get into the top push-up position with your arms straight. The timer starts when calibration completes.";
+  } else if (phase === "active") {
+    guidance = snap.rejection ? rejectionMessage(snap.rejection) : "Workout in progress.";
+    guidanceTone = snap.rejection ? "warning" : "good";
+  } else if (phase === "paused") {
+    guidance = "Paused. The timer and rep count are kept.";
+  } else if (phase === "discarded") {
+    guidance = snap.failure ?? "This attempt was cancelled, so nothing was counted or saved.";
+  } else if (phase === "finished") {
+    guidance = "Workout finished.";
+  } else if (stage !== "running") {
+    guidance = statusText(stage, problem, view, phase);
+  } else if (countdown.state === "counting") {
+    guidance = "Hold your position. The workout starts when the countdown ends.";
+    guidanceTone = "good";
+  } else if (countdown.state === "waiting" || countdown.state === "started") {
+    guidance = view && view.tracking.toLowerCase() === "good" ? "Get ready. Calibration is about to begin." : "Waiting for good tracking before calibration. Stay in view.";
+    guidanceTone = "info";
+  } else if (view && !view.hasPose) {
+    guidance = "No one in view. Step into the camera view.";
+    guidanceTone = "warning";
+  } else if (readiness) {
+    guidance = countdown.state === "off"
+      ? "Position good. Press Enable Auto Start when you are ready."
+      : "Position good. The countdown begins automatically.";
+    guidanceTone = "good";
+  } else {
+    guidance = view?.feedback.message ?? "Checking your position.";
+    guidanceTone = "warning";
+  }
+
   return (
-    <div className="space-y-6">
-      <header>
-        <p className="text-sm text-muted">Workout</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Live workout</h1>
-        <p className="mt-2 max-w-2xl text-sm text-muted">Front view. Check your position, then start. Beta sessions are not saved to progress.</p>
-      </header>
+    <div className="fixed inset-0 z-20 bg-canvas pt-[env(safe-area-inset-top)] md:left-60">
+      <div className="mx-auto flex h-full w-full max-w-4xl flex-col gap-2 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
+        <div className="shrink-0">
+          <WorkoutStats
+            stepLabel={inWorkout ? "Step 3 of 4 · Live workout" : "Step 2 of 4 · Camera positioning"}
+            exitLabel={inWorkout ? "Exit" : "Back"}
+            reps={snap.reps}
+            elapsedMs={snap.elapsedMs}
+            dim={!inWorkout}
+          />
+        </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <LiveCameraView
-          videoRef={videoRef}
-          canvasRef={canvasRef}
-          statusText={statusText(stage, problem, view, phase)}
-          skeleton={skeleton}
-          canRetry={canRetry}
-          onToggleSkeleton={toggleSkeleton}
-          onRetry={() => workout.controller.start()}
-        />
+        <div className="min-h-0 flex-1">
+          <LiveCameraView
+            videoRef={videoRef}
+            canvasRef={canvasRef}
+            statusText={pillText}
+            statusTone={pillTone}
+            trackingText={stage === "running" && view ? view.tracking : null}
+            skeleton={skeleton}
+            onToggleSkeleton={toggleSkeleton}
+          >
+            {phase === "idle" && stage === "running" && (countdown.state === "counting" || countdown.state === "waiting") && (
+              <div className="pointer-events-none absolute inset-0 grid place-items-center" aria-live="assertive">
+                <span
+                  key={countdown.state === "counting" ? countdown.secondsLeft : "go"}
+                  className="screen-enter rounded-3xl bg-canvas/70 px-8 py-4 font-bold tabular-nums text-ink"
+                  style={{ fontSize: countdown.state === "counting" ? "clamp(4rem, 22vmin, 9rem)" : "clamp(2rem, 9vmin, 4rem)" }}
+                >
+                  {countdown.state === "counting" ? countdown.secondsLeft : "Get ready"}
+                </span>
+              </div>
+            )}
+            {problem && (
+              <div className="absolute inset-0 overflow-y-auto bg-canvas/95 p-4 pt-14" role="alert">
+                <h2 className="text-base font-semibold tracking-tight">{problem.title}</h2>
+                <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
+                  {problem.steps.map((st) => (
+                    <li key={st}>{st}</li>
+                  ))}
+                </ol>
+                <p className="mt-3 text-xs text-muted">{problem.detail}</p>
+                <button
+                  type="button"
+                  onClick={() => workout.controller.start()}
+                  className={`mt-4 w-full rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-accent-ink transition-opacity hover:opacity-90 ${focusRing}`}
+                >
+                  Try again
+                </button>
+              </div>
+            )}
+          </LiveCameraView>
+        </div>
 
-        <div className="space-y-4">
-          <Card title="Status">
-            <Chip tone={stage === "error" ? "energy" : stage === "running" ? "accent" : "neutral"}>{STAGE_CHIP[stage]}</Chip>
-            {stage === "running" && view && <p className="mt-3 text-sm text-muted">Tracking: {view.tracking}</p>}
-          </Card>
-
-          {phase === "finished" && snap.summary ? (
-            <WorkoutSummary summary={snap.summary} onStartAnother={() => workout.dismissSummary()} />
-          ) : (
-            <WorkoutControls
-              phase={phase}
-              snap={snap}
-              canStart={readiness && phase === "idle"}
-              readinessNote={readiness ? "Position is good. Start when you are set." : "Get into position. Start unlocks when the position check passes."}
-              calibrationHint={view?.calibrationHint ? calibrationHintText(view.calibrationHint) : null}
-              calibrationProgress={view?.calibrationProgress ?? null}
-              onStart={() => workout.startWorkout()}
-              onCancel={() => workout.cancelCalibration()}
-              onPause={() => workout.pause()}
-              onResume={() => workout.resume()}
-              onFinish={() => workout.finish()}
-              onDismiss={() => workout.dismissSummary()}
-            />
-          )}
-
-          {problem && (
-            <Card title={problem.title}>
-              <ol className="list-decimal space-y-2 pl-5 text-sm">
-                {problem.steps.map((s) => (
-                  <li key={s}>{s}</li>
-                ))}
-              </ol>
-              <p className="mt-4 text-xs text-muted">{problem.detail}</p>
-            </Card>
-          )}
-
-          <Card title="Leaving this page">
-            <p className="text-sm text-muted">
-              Leaving stops the camera. Leaving during a workout asks you to confirm, and confirming discards it. Nothing is saved.
-            </p>
-            <div className="mt-4 flex flex-col gap-3">
-              <Link to="/workout" className={`flex items-center justify-center rounded-xl border border-line px-4 py-2.5 text-sm font-medium transition-colors hover:bg-raised ${focusRing}`}>
-                Back to setup
-              </Link>
-              <Link to="/" className={`flex items-center justify-center rounded-xl border border-line px-4 py-2.5 text-sm font-medium transition-colors hover:bg-raised ${focusRing}`}>
-                Back to Dashboard
-              </Link>
-            </div>
-          </Card>
+        <div className="shrink-0 rounded-xl border border-line bg-surface p-3">
+          <WorkoutControls
+            phase={phase}
+            canStart={stage === "running"}
+            countdown={countdown}
+            guidance={guidance}
+            guidanceTone={guidanceTone}
+            calibrationProgress={view?.calibrationProgress ?? null}
+            onStart={() => workout.armCountdown()}
+            onCancelCountdown={() => workout.cancelCountdown()}
+            onCancel={() => workout.cancelCalibration()}
+            onPause={() => workout.pause()}
+            onResume={() => workout.resume()}
+            onFinish={() => workout.finish()}
+            onDismiss={() => workout.dismissSummary()}
+          />
         </div>
       </div>
 
+      {showSummary && snap.summary && (
+        <div className="absolute inset-0 z-10 overflow-y-auto bg-canvas px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] md:grid md:place-items-center">
+          <div className="mx-auto w-full max-w-md">
+            <WorkoutSummary summary={snap.summary} onStartAnother={() => workout.dismissSummary()} />
+          </div>
+        </div>
+      )}
+
       {blocker.state === "blocked" && (
-        <div className="fixed inset-0 z-20 grid place-items-center bg-canvas/80 px-4" role="presentation">
+        <div className="fixed inset-0 z-40 grid place-items-center bg-canvas/80 px-4" role="presentation">
           <div role="alertdialog" aria-modal="true" aria-labelledby="leave-title" aria-describedby="leave-desc" className="w-full max-w-md rounded-xl border border-line bg-surface p-5">
             <h2 id="leave-title" className="text-base font-semibold tracking-tight">{DISCARD_PROMPT}</h2>
             <p id="leave-desc" className="mt-2 text-sm text-muted">

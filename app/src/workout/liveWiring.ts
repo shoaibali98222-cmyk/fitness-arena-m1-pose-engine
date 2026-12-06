@@ -16,6 +16,7 @@ import { isVideoUsable, LiveController, type LiveError, type LiveErrorKind, type
 import { createSharedResource } from "./sharedResource.ts";
 import { WorkoutRun, type RejectReason, type RunPhase, type RunSummary } from "./workoutRun.ts";
 import { isUnfinished } from "./workoutGuard.ts";
+import { ReadyCountdown, type CountdownView } from "./readyCountdown.ts";
 
 /** What the page needs for each analysed frame. Tracking is M1's status; calibration is M1's own hint. */
 export interface LiveView {
@@ -62,6 +63,7 @@ export class LiveWorkout {
   private attemptSeq = 0;
   private readiness: ReadinessState = INITIAL_READINESS;
   private lastPhase: RunPhase = "idle";
+  private readonly countdown = new ReadyCountdown(); // decides when startWorkout() runs; owns no timers
 
   constructor(opts: LiveWorkoutOptions) {
     this.opts = opts;
@@ -103,6 +105,21 @@ export class LiveWorkout {
     session.start(); // M1 calibration begins. Called exactly once for this attempt.
     this.emit();
     return true;
+  }
+
+  /** Current countdown state for the page. Derived from the clock, so it needs no timer. */
+  countdownView(): CountdownView {
+    return this.countdown.view(now());
+  }
+
+  /** The user pressed Enable Auto Start. It still waits for the existing readiness check. */
+  armCountdown(): boolean {
+    return this.countdown.arm();
+  }
+
+  /** Cancel the countdown before the workout begins. Nothing was started. */
+  cancelCountdown(): boolean {
+    return this.countdown.cancel();
   }
 
   /** Cancel during calibration. Nothing is finished or saved. Only valid while calibrating. */
@@ -154,6 +171,7 @@ export class LiveWorkout {
     const phase = this.attempt.run.phase;
     if (phase !== "finished" && phase !== "discarded") return false;
     this.attempt = null;
+    this.countdown.reset(); // never auto-arms: the user must enable Auto Start again
     this.emit();
     return true;
   }
@@ -183,6 +201,7 @@ export class LiveWorkout {
     if (this.attempt && isUnfinished(this.attempt.run.phase)) {
       this.attempt.run.discard(now());
     }
+    this.countdown.reset();
     this.controller.dispose();
     this.emit();
   }
@@ -217,6 +236,11 @@ export class LiveWorkout {
       calibrationProgress: result.calibration?.progress ?? null,
       feedback: liveFeedback({ paused: false, framing, ready: this.readiness.ready, frame: result }),
     });
+    if (!live) {
+      // Preview frame: the countdown may start the existing attempt. Tracking must be good, never lost or degraded.
+      const trackingOk = framing.state !== "no_pose" && result.tracking.status === "good";
+      if (this.countdown.onFrame({ nowMs: ts, ready: this.readiness.ready, trackingOk })) this.startWorkout();
+    }
     if (live) {
       live.run.onFrame({ tMs: ts, repCount: result.repCount, events: result.events });
       this.emit();
@@ -231,6 +255,7 @@ export class LiveWorkout {
     if (stage === "error" && this.attempt && isUnfinished(this.attempt.run.phase)) {
       this.attempt.run.discard(now()); // camera, video, model or loop failed: discard, never finish
     }
+    if (stage !== "running") this.countdown.interrupt(); // camera, model or loop trouble: never proceed on it
     this.opts.onStage(stage, error);
     this.emit();
   }

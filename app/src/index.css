@@ -69,3 +69,13 @@ body {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* Workout screens: a short fade-and-rise when the step changes. Disabled for reduced motion. */
+@keyframes screen-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.screen-enter { animation: screen-in 220ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .screen-enter { animation: none; }
+}

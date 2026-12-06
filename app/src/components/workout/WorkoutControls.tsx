@@ -1,22 +1,23 @@
 import type { RunPhase } from "../../workout/workoutRun.ts";
-import { formatElapsed } from "../../workout/activeTimer.ts";
-import { rejectionMessage, CALIBRATION_CANCEL_NOTE, PAUSED_NOTE } from "../../workout/workoutFeedback.ts";
-import type { WorkoutSnapshot } from "../../workout/liveWiring.ts";
-import { Card } from "../ui/Card.tsx";
-import { Chip } from "../ui/Chip.tsx";
+import type { StatusTone } from "./LiveCameraView.tsx";
+import type { CountdownView } from "../../workout/readyCountdown.ts";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
-const button = `rounded-xl px-4 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-40 ${focusRing}`;
-const secondary = `rounded-xl border border-line px-4 py-2.5 text-sm font-medium transition-colors hover:bg-raised disabled:opacity-40 ${focusRing}`;
+const primary = `h-11 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink transition-opacity hover:opacity-90 disabled:opacity-40 ${focusRing}`;
+const secondary = `h-10 rounded-xl border border-line px-4 text-sm font-medium transition-colors hover:bg-raised disabled:opacity-40 ${focusRing}`;
+const DOT: Record<StatusTone, string> = { good: "bg-success", warning: "bg-energy", error: "bg-danger", info: "bg-muted" };
 
 export interface ControlsProps {
   phase: RunPhase;
-  snap: WorkoutSnapshot;
+  /** True while the camera and pose model are running. Start only arms the countdown, which still needs a valid position. */
   canStart: boolean;
-  readinessNote: string;
-  calibrationHint: string | null;
+  countdown: CountdownView;
+  /** One short sentence: what is wrong, or what to do next. Always shown, so the reason is never hidden. */
+  guidance: string;
+  guidanceTone: StatusTone;
   calibrationProgress: number | null;
   onStart(): void;
+  onCancelCountdown(): void;
   onCancel(): void;
   onPause(): void;
   onResume(): void;
@@ -24,74 +25,66 @@ export interface ControlsProps {
   onDismiss(): void;
 }
 
-/** The workout panel for the current phase. Only the actions valid in that phase are offered. */
+/**
+ * The bottom control bar. Its structure is identical in every phase: a guidance line, the Start button, and a
+ * second row of controls. Phase and readiness only change labels and enabled state, never which elements exist
+ * or where they are, so nothing appears, disappears or moves when framing changes.
+ * Nothing starts until the user presses Enable Auto Start. After that the countdown begins by itself once the
+ * existing readiness check passes, and Cancel disarms it.
+ */
 export function WorkoutControls(p: ControlsProps) {
-  if (p.phase === "idle") {
-    return (
-      <Card title="Workout" subtitle="Push-ups, front view">
-        <p className="text-sm text-muted">{p.readinessNote}</p>
-        <button type="button" disabled={!p.canStart} onClick={p.onStart} className={`${button} mt-4 w-full bg-accent text-accent-ink`}>
-          Start workout
-        </button>
-      </Card>
-    );
-  }
+  const idle = p.phase === "idle";
+  const discarded = p.phase === "discarded";
+  const calibrating = p.phase === "calibrating";
+  const active = p.phase === "active";
+  const paused = p.phase === "paused";
+  const pct = calibrating && p.calibrationProgress !== null ? Math.round(p.calibrationProgress * 100) : 0;
 
-  if (p.phase === "calibrating") {
-    return (
-      <Card title="Calibrating" subtitle="Hold the top position">
-        <p className="text-sm">{p.calibrationHint ?? "Get into the top push-up position with your arms straight."}</p>
-        {p.calibrationProgress !== null && (
-          <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-raised" role="progressbar" aria-label="Calibration progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p.calibrationProgress * 100)}>
-            <div className="h-full bg-accent" style={{ width: `${Math.round(p.calibrationProgress * 100)}%` }} />
-          </div>
+  const cd = p.countdown;
+  const counting = idle && cd.state === "counting";
+  const countdownRunning = idle && (cd.state === "armed" || cd.state === "counting" || cd.state === "waiting");
+
+  const startLabel = discarded ? "Back to positioning"
+    : calibrating ? "Calibrating…"
+    : active || paused ? "Workout running"
+    : counting ? `Starting in ${cd.secondsLeft}…`
+    : idle && cd.state === "waiting" ? "Get ready…"
+    : idle && cd.state === "armed" ? "Waiting for position…"
+    : idle && cd.state === "started" ? "Starting…"
+    : "Enable Auto Start";
+  // The main button arms the countdown (state off). After a discard it only returns to positioning, and never arms.
+  const startEnabled = discarded || (idle && cd.state === "off" && p.canStart);
+
+  return (
+    <div className="space-y-2">
+      <div className="flex min-h-[2rem] items-start gap-2">
+        <span className={`mt-1 size-2 shrink-0 rounded-full ${DOT[p.guidanceTone]}`} aria-hidden="true" />
+        <p className="line-clamp-2 text-xs leading-snug" role="status" aria-live="polite">{p.guidance}</p>
+      </div>
+
+      <div
+        className={`h-1 w-full overflow-hidden rounded-full bg-raised ${calibrating ? "" : "opacity-0"}`}
+        role="progressbar" aria-label="Calibration progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-hidden={!calibrating}
+      >
+        <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
+      </div>
+
+      <button type="button" disabled={!startEnabled} onClick={discarded ? p.onDismiss : p.onStart} className={`${primary} w-full`}>
+        {startLabel}
+      </button>
+
+      <div className="grid grid-cols-2 gap-3">
+        {calibrating ? (
+          <button type="button" onClick={p.onCancel} className={secondary}>Cancel</button>
+        ) : countdownRunning ? (
+          <button type="button" onClick={p.onCancelCountdown} className={secondary}>Cancel</button>
+        ) : paused ? (
+          <button type="button" onClick={p.onResume} className={`${secondary} border-accent text-accent`}>Resume</button>
+        ) : (
+          <button type="button" disabled={!active} onClick={p.onPause} className={secondary}>Pause</button>
         )}
-        <p className="mt-3 text-xs text-muted">The timer starts when calibration completes. {CALIBRATION_CANCEL_NOTE}</p>
-        <button type="button" onClick={p.onCancel} className={`${secondary} mt-4 w-full`}>Cancel</button>
-      </Card>
-    );
-  }
-
-  if (p.phase === "active" || p.phase === "paused") {
-    const paused = p.phase === "paused";
-    return (
-      <Card title={paused ? "Paused" : "Workout in progress"} action={<Chip tone={paused ? "neutral" : "accent"}>{paused ? "Paused" : "Live"}</Chip>}>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-xl bg-raised px-4 py-3">
-            <p className="text-xs text-muted">Push-ups</p>
-            <p className="mt-1 text-4xl font-semibold tabular-nums" aria-live="polite">{p.snap.reps}</p>
-          </div>
-          <div className="rounded-xl bg-raised px-4 py-3">
-            <p className="text-xs text-muted">Active time</p>
-            <p className="mt-1 text-4xl font-semibold tabular-nums">{formatElapsed(p.snap.elapsedMs)}</p>
-          </div>
-        </div>
-        {!paused && p.snap.rejection && (
-          <p className="mt-4 rounded-lg bg-energy/10 px-3 py-2 text-sm text-energy" role="status">{rejectionMessage(p.snap.rejection)}</p>
-        )}
-        {paused && <p className="mt-4 text-sm text-muted">{PAUSED_NOTE}</p>}
-        <div className="mt-5 grid grid-cols-2 gap-3">
-          {paused ? (
-            <button type="button" onClick={p.onResume} className={`${button} bg-accent text-accent-ink`}>Resume</button>
-          ) : (
-            <button type="button" onClick={p.onPause} className={secondary}>Pause</button>
-          )}
-          <button type="button" onClick={p.onFinish} className={secondary}>Finish workout</button>
-        </div>
-      </Card>
-    );
-  }
-
-  if (p.phase === "discarded") {
-    return (
-      <Card title="Workout discarded" subtitle="Nothing was saved">
-        <p className="text-sm text-muted">
-          {p.snap.failure ?? "This attempt was cancelled, so nothing was counted or saved."}
-        </p>
-        <button type="button" onClick={p.onDismiss} className={`${button} mt-4 w-full bg-accent text-accent-ink`}>Start again</button>
-      </Card>
-    );
-  }
-
-  return null; // finished is shown by WorkoutSummary
+        <button type="button" disabled={!(active || paused)} onClick={p.onFinish} className={secondary}>Finish</button>
+      </div>
+    </div>
+  );
 }
