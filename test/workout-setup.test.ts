@@ -23,8 +23,8 @@ test("the readiness checklist is non-empty and every item is a complete sentence
 test("camera status is visual only and says it has not been checked", () => {
   assert.equal(CAMERA_STATUS_LABEL, "Not checked");
   assert.match(CAMERA_NOTE, /not requested on this page/);
-  assert.match(START_NOTE, /requests camera access there/);
-  assert.match(START_NOTE, /nothing is counted or recorded/);
+  assert.match(START_NOTE, /asks for camera access/);
+  assert.match(START_NOTE, /not saved to progress/);
 });
 
 test("the start action leads to a live placeholder route, inside the app, not a /workout sub-path clash", () => {
@@ -51,18 +51,35 @@ test("the camera and the pose model are opened only by the live wiring, never by
   assert.match(read("app/src/workout/liveWiring.ts"), /loadPoseLandmarker\("lite"\)/);
 });
 
-test("the live page never claims a workout started or was saved", () => {
-  const raw = read("app/src/pages/WorkoutLive.tsx");
-  assert.match(raw, /No workout has started/);
-  // Comments may say "does NOT count reps"; only executable code is checked.
-  const code = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-  assert.doesNotMatch(code, /saveWorkout|buildWorkoutRecord|xpEarned|setProgress|setSession|reps/i);
-  assert.doesNotMatch(read("app/src/workout/liveWiring.ts"), /\.start\(\)|buildWorkoutRecord|saveWorkout|xpEarned/, "the engine must never be started, and nothing saved");
+function codeOf(rel: string): string {
+  return read(rel).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""); // comments may describe rules; code is checked
+}
+
+test("no workout code writes progress, XP or storage (Beta is never saved in Step 4B)", () => {
+  const files = [
+    "app/src/pages/WorkoutLive.tsx", "app/src/workout/liveWiring.ts", "app/src/workout/liveController.ts",
+    "app/src/workout/workoutRun.ts", "app/src/components/workout/WorkoutControls.tsx", "app/src/components/workout/WorkoutSummary.tsx",
+  ];
+  for (const f of files) {
+    assert.doesNotMatch(codeOf(f), /saveWorkout|buildWorkoutRecord|xpEarned|setProgress|localStorage|LocalWorkoutStore|LocalProgressRepository|localRepository/, `${f} must not persist or award progress`);
+  }
 });
 
-test("the app routes /workout to the setup page and /workout/live to the live camera check", () => {
+test("the engine is started exactly once per attempt, and only from the attempt path in the wiring", () => {
+  const wiring = codeOf("app/src/workout/liveWiring.ts");
+  assert.equal([...wiring.matchAll(/session\.start\(\)/g)].length, 1, "exactly one session.start() call in the wiring");
+  assert.doesNotMatch(wiring, /preview\.start\(\)/, "the preview session is never started");
+});
+
+test("the route table keeps every path and nests the pages under the app shell", () => {
   const app = read("app/src/App.tsx");
   assert.match(app, /"\/workout": <WorkoutSetup \/>/);
-  assert.match(app, /path=\{LIVE_PATH\} element=\{<WorkoutLive \/>\}/);
+  assert.match(app, /\{ path: LIVE_PATH, element: <WorkoutLive \/> \}/);
+  assert.match(app, /\{ path: DEV_PATH, element: <DevStatus \/> \}/);
+  assert.match(app, /\{ path: "\*", element: <NotFound \/> \}/);
+  assert.match(app, /element: <AppShell \/>/);
   assert.equal(readFileSyncExists("app/src/pages/WorkoutLivePlaceholder.tsx"), false, "the placeholder is replaced, not kept beside the live page");
+  assert.match(read("app/src/main.tsx"), /createBrowserRouter\(appRoutes\)/);
+  assert.match(read("app/src/main.tsx"), /<RouterProvider router=\{router\} \/>/);
+  assert.doesNotMatch(codeOf("app/src/main.tsx"), /\bBrowserRouter\b/, "the data router replaces BrowserRouter");
 });

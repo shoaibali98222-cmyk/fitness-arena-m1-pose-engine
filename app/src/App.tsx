@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Route, Routes } from "react-router-dom";
+import type { RouteObject } from "react-router-dom";
 import { AppShell } from "./components/AppShell.tsx";
 import { PlaceholderPage } from "./components/PlaceholderPage.tsx";
 import { NAV_ITEMS, DEV_PATH } from "./nav.ts";
@@ -11,25 +11,23 @@ import { WorkoutSetup } from "./pages/WorkoutSetup.tsx";
 import { LIVE_PATH } from "./workout/setupContent.ts";
 
 /**
- * Route table. A path listed here renders its real page; every other nav item still shows a placeholder.
- * Real so far: the Dashboard, the Workout setup and the live camera check.
+ * Route table, used by the data router in main.tsx. Same paths and layout as before the router migration.
+ * A path listed in PAGES renders its real page; every other nav item still shows a placeholder.
+ * Real so far: the Dashboard, the Workout setup and the live workout.
  */
 const PAGES: Record<string, ReactNode> = {
   "/": <Dashboard />,
   "/workout": <WorkoutSetup />,
 };
 
-export function App() {
-  return (
-    <Routes>
-      <Route element={<AppShell />}>
-        {NAV_ITEMS.map((item) => (
-          <Route key={item.path} path={item.path} element={PAGES[item.path] ?? <PlaceholderPage item={item} />} />
-        ))}
-        <Route path={LIVE_PATH} element={<WorkoutLive />} />
-        <Route path={DEV_PATH} element={<DevStatus />} />
-        <Route path="*" element={<NotFound />} />
-      </Route>
-    </Routes>
-  );
-}
+export const appRoutes: RouteObject[] = [
+  {
+    element: <AppShell />,
+    children: [
+      ...NAV_ITEMS.map((item) => ({ path: item.path, element: PAGES[item.path] ?? <PlaceholderPage item={item} /> })),
+      { path: LIVE_PATH, element: <WorkoutLive /> },
+      { path: DEV_PATH, element: <DevStatus /> },
+      { path: "*", element: <NotFound /> },
+    ],
+  },
+];

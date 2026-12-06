@@ -27,4 +27,4 @@ export const CAMERA_NOTE =
   "The camera is not requested on this page. It is requested only when a live session starts, and you can decline.";
 
 export const START_NOTE =
-  "Starting opens the live camera check. It requests camera access there, and nothing is counted or recorded.";
+  "Starting opens the live workout and asks for camera access. Beta sessions are counted but not saved to progress.";

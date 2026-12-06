@@ -29,6 +29,8 @@ export function isVideoUsable(v: { readyState: number; videoWidth: number; video
 
 interface Generation<C, M> {
   cancelled: boolean;
+  /** True while the loop is stopped on purpose (workout paused). Camera and model stay held. */
+  suspended: boolean;
   abort: AbortController;
   camera: Lease<C> | null;
   model: Lease<M> | null;
@@ -46,9 +48,46 @@ export class LiveController<C, M> {
   /** Begins a new generation. Any running or pending generation is released first. */
   start(): void {
     this.dispose();
-    const g: Generation<C, M> = { cancelled: false, abort: new AbortController(), camera: null, model: null, loop: null };
+    const g: Generation<C, M> = { cancelled: false, suspended: false, abort: new AbortController(), camera: null, model: null, loop: null };
     this.current = g;
     void this.run(g);
+  }
+
+  /**
+   * Stops frame processing but keeps the camera and model. Returns false if there is no running loop.
+   * Used when a workout is paused: no inference runs, and nothing is reacquired on resume.
+   */
+  suspend(): boolean {
+    const g = this.current;
+    if (!g || g.cancelled || g.suspended || !g.loop) return false;
+    const loop = g.loop;
+    g.loop = null;
+    g.suspended = true;
+    try {
+      loop.stop();
+    } catch {
+      // A loop that fails to stop must not keep the workout alive.
+    }
+    return true;
+  }
+
+  /**
+   * Restarts frame processing on the SAME camera and model. Returns false unless suspended.
+   * A failure to restart is reported as a loop error and releases everything.
+   */
+  resume(): boolean {
+    const g = this.current;
+    if (!g || g.cancelled || !g.suspended || !g.camera || !g.model) return false;
+    try {
+      g.loop = this.deps.startLoop(g.camera.value, g.model.value);
+      g.suspended = false;
+      return true;
+    } catch (cause) {
+      this.release(g);
+      if (this.current === g) this.current = null;
+      this.deps.onStage("error", { kind: "loop", cause });
+      return false;
+    }
   }
 
   /** Releases the current generation. Safe to call repeatedly, and does not report a stage. */

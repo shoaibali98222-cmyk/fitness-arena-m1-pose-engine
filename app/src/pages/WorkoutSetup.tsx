@@ -21,7 +21,7 @@ export function WorkoutSetup() {
         <p className="text-sm text-muted">Workout</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">Set up your push-ups</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted">
-          Check your position before you start. Nothing is recorded until a workout is completed.
+          Check your position before you start. Beta sessions are not saved to progress.
         </p>
       </header>
 

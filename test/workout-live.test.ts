@@ -445,3 +445,63 @@ test("the live wiring reaches M1 only through the bridge, and the pages never im
     assert.doesNotMatch(src, /from\s+["'][^"']*(web\/src|src\/)/, `${f} imports M1 directly`);
   }
 });
+
+// ---------- suspend and resume (pause/resume of the frame loop) ----------
+
+test("suspend stops the loop once and keeps the camera and model held", async () => {
+  const r = rig();
+  r.controller.start();
+  await flush();
+  const stream = r.newStream();
+  r.camRequests[0].resolve(stream);
+  await flush();
+  r.modelRequests[0].resolve(r.newModel());
+  await flush();
+  assert.equal(r.loops.length, 1);
+  assert.equal(r.controller.suspend(), true);
+  assert.equal(r.loops[0].stops, 1, "inference stops");
+  assert.equal(r.controller.suspend(), false, "suspending twice is a no-op");
+  assert.equal(stream.stops, 0, "camera kept");
+  assert.equal(r.camera.holders, 1);
+  assert.equal(r.models[0].closes, 0, "model kept");
+});
+
+test("resume starts exactly one new loop on the same camera and model, with no new acquisition", async () => {
+  const r = rig();
+  r.controller.start();
+  await flush();
+  const stream = r.newStream();
+  r.camRequests[0].resolve(stream);
+  await flush();
+  const model = r.newModel();
+  r.modelRequests[0].resolve(model);
+  await flush();
+  r.controller.suspend();
+  assert.equal(r.controller.resume(), true);
+  assert.equal(r.loops.length, 2, "one new loop");
+  assert.equal(r.loops[1].cam, stream, "same camera");
+  assert.equal(r.loops[1].model, model, "same model");
+  assert.equal(r.camRequests.length, 1, "no new camera request");
+  assert.equal(r.modelRequests.length, 1, "no new model load");
+  assert.equal(r.controller.resume(), false, "resuming a running loop is a no-op: no duplicate loop");
+  assert.equal(r.loops.length, 2);
+});
+
+test("disposing while suspended releases everything exactly once", async () => {
+  const r = rig();
+  r.controller.start();
+  await flush();
+  const stream = r.newStream();
+  r.camRequests[0].resolve(stream);
+  await flush();
+  const model = r.newModel();
+  r.modelRequests[0].resolve(model);
+  await flush();
+  r.controller.suspend();
+  r.controller.dispose();
+  r.controller.dispose();
+  assert.equal(stream.stops, 1);
+  assert.equal(model.closes, 1);
+  assert.equal(r.loops[0].stops, 1, "no second stop of the already-stopped loop by dispose");
+  assert.equal(r.controller.resume(), false, "nothing to resume after dispose");
+});

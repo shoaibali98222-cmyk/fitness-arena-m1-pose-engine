@@ -1,7 +1,9 @@
 /**
- * Connects the pure live controller to the real M1 modules (through the bridge) and to the DOM.
- * This is the ONLY workout file that opens the camera, loads the model or runs the frame loop.
- * It never counts reps: the engine is used only for tracking status, and start() is never called.
+ * Connects the pure controllers to the real M1 modules (through the bridge) and to the DOM.
+ * This is the ONLY workout file that opens the camera, loads the model, starts a PushUpSession or runs
+ * the frame loop. Two session kinds exist:
+ *  - the PREVIEW session: never started, used for framing and tracking before Start, never counts;
+ *  - one ATTEMPT session per workout attempt: start() is called exactly once, at the Start press.
  */
 import {
   DEFAULT_CONFIG, PushUpSession, buildOverlay, loadPoseLandmarker, openCamera, runVideoLoop, toPoseFrame, trackingLabel,
@@ -12,79 +14,234 @@ import { evaluateFraming, INITIAL_READINESS, updateReadiness, type ReadinessStat
 import { liveFeedback, type Feedback } from "./feedback.ts";
 import { isVideoUsable, LiveController, type LiveError, type LiveErrorKind, type LiveStage } from "./liveController.ts";
 import { createSharedResource } from "./sharedResource.ts";
+import { WorkoutRun, type RejectReason, type RunPhase, type RunSummary } from "./workoutRun.ts";
+import { isUnfinished } from "./workoutGuard.ts";
 
-/** What the page needs for each analysed frame. Tracking is M1's status; no reps are included. */
+/** What the page needs for each analysed frame. Tracking is M1's status; calibration is M1's own hint. */
 export interface LiveView {
   tracking: string;
   ready: boolean;
   hasPose: boolean;
   feedback: Feedback;
+  calibrationHint: string | null;
+  calibrationProgress: number | null;
 }
 
-export interface LiveWiringOptions {
+export interface WorkoutSnapshot {
+  phase: RunPhase;
+  reps: number;
+  elapsedMs: number;
+  rejection: RejectReason | null;
+  failure: string | null;
+  summary: RunSummary | null;
+}
+
+export interface LiveWorkoutOptions {
   getVideo(): HTMLVideoElement | null;
   getCanvas(): HTMLCanvasElement | null;
   skeletonOn(): boolean;
   onView(view: LiveView): void;
   onStage(stage: LiveStage, error?: LiveError): void;
+  /** Called synchronously whenever the workout phase changes (not per frame). */
+  onPhase(phase: RunPhase): void;
 }
 
 const NOT_MOUNTED = "The camera preview is not on screen.";
+const now = () => performance.now(); // the same clock M1 uses for frame timestamps
 
-export function createLiveController(opts: LiveWiringOptions): LiveController<CameraHandle, LoadedModel> {
-  // One shared camera and one shared model per page instance. StrictMode's remount reuses both.
-  const camera = createSharedResource<CameraHandle>(() => {
-    const video = opts.getVideo();
-    if (!video) throw new Error(NOT_MOUNTED);
-    return openCamera(video, "user"); // front view only (Beta)
-  }, (handle) => handle.stop());
+interface Attempt {
+  run: WorkoutRun;
+  session: PushUpSession;
+}
 
-  const model = createSharedResource<LoadedModel>(
-    () => loadPoseLandmarker("lite"),
-    (loaded) => {
-      try {
-        loaded.landmarker.close();
-      } catch {
-        // Already closed: nothing left to release.
-      }
-    },
-  );
+export class LiveWorkout {
+  readonly controller: LiveController<CameraHandle, LoadedModel>;
+  private readonly opts: LiveWorkoutOptions;
+  private readonly preview = new PushUpSession(); // never started, never counts
+  private attempt: Attempt | null = null;
+  private attemptSeq = 0;
+  private readiness: ReadinessState = INITIAL_READINESS;
+  private lastPhase: RunPhase = "idle";
 
-  let readiness: ReadinessState = INITIAL_READINESS;
+  constructor(opts: LiveWorkoutOptions) {
+    this.opts = opts;
 
-  return new LiveController<CameraHandle, LoadedModel>({
-    camera,
-    model,
-    waitForVideo: (signal) => waitForVideoData(opts.getVideo(), signal),
-    startLoop: (_camera, loaded) => {
+    // One shared camera and one shared model per page instance. StrictMode's remount reuses both.
+    const camera = createSharedResource<CameraHandle>(() => {
       const video = opts.getVideo();
       if (!video) throw new Error(NOT_MOUNTED);
-      const session = new PushUpSession(); // no start(): the engine reports tracking only, never counts
-      readiness = INITIAL_READINESS;
-      const loop = runVideoLoop({
-        video,
-        landmarker: loaded.landmarker,
-        onResult: (raw, ts, size) => {
-          const result = session.handleResult(raw, ts, size);
-          const frame = toPoseFrame(raw, ts, size);
-          const framing = evaluateFraming(frame.landmarks);
-          readiness = updateReadiness(readiness, framing, ts);
-          drawSkeleton(opts.getCanvas(), video, frame.landmarks, opts.skeletonOn());
-          opts.onView({
-            tracking: trackingLabel(result.tracking.status),
-            ready: readiness.ready,
-            hasPose: framing.state !== "no_pose",
-            feedback: liveFeedback({ paused: false, framing, ready: readiness.ready, frame: result }),
-          });
-        },
-        onError: () => {
-          // A bad frame is skipped and the loop keeps running.
-        },
-      });
-      return { stop: () => loop.stop() };
-    },
-    onStage: opts.onStage,
-  });
+      return openCamera(video, "user"); // front view only (Beta)
+    }, (handle) => handle.stop());
+
+    const model = createSharedResource<LoadedModel>(
+      () => loadPoseLandmarker("lite"),
+      (loaded) => {
+        try {
+          loaded.landmarker.close();
+        } catch {
+          // Already closed: nothing left to release.
+        }
+      },
+    );
+
+    this.controller = new LiveController<CameraHandle, LoadedModel>({
+      camera,
+      model,
+      waitForVideo: (signal) => waitForVideoData(opts.getVideo(), signal),
+      startLoop: (_camera, loaded) => this.startLoop(loaded),
+      onStage: (stage, error) => this.handleStage(stage, error),
+    });
+  }
+
+  /** Begins a new attempt. Refused while an attempt is unfinished, so repeated clicks cannot start two. */
+  startWorkout(): boolean {
+    if (this.attempt && isUnfinished(this.attempt.run.phase)) return false;
+    const run = new WorkoutRun(`beta-${++this.attemptSeq}`);
+    const session = new PushUpSession(); // one PushUpSession per attempt
+    run.begin();
+    this.attempt = { run, session };
+    session.start(); // M1 calibration begins. Called exactly once for this attempt.
+    this.emit();
+    return true;
+  }
+
+  /** Cancel during calibration. Nothing is finished or saved. Only valid while calibrating. */
+  cancelCalibration(): boolean {
+    if (!this.attempt || this.attempt.run.phase !== "calibrating") return false;
+    const changed = this.attempt.run.discard(now());
+    this.emit();
+    return changed;
+  }
+
+  pause(): boolean {
+    if (!this.attempt || this.attempt.run.phase !== "active") return false;
+    if (!this.attempt.run.pause(now())) return false;
+    this.controller.suspend(); // stop inference; camera, model and session are kept
+    this.emit();
+    return true;
+  }
+
+  resume(): boolean {
+    if (!this.attempt || this.attempt.run.phase !== "paused") return false;
+    if (!this.attempt.run.resume(now())) return false;
+    this.controller.resume(); // one new loop on the same camera and model
+    this.emit();
+    return true;
+  }
+
+  /** Explicit user finish. Returns the summary, or null if the attempt could not finish. */
+  finish(): RunSummary | null {
+    if (!this.attempt) return null;
+    const wasPaused = this.attempt.run.phase === "paused";
+    if (!this.attempt.run.finish(now())) return null;
+    if (wasPaused) this.controller.resume(); // keep the live check running for the next attempt
+    this.emit();
+    return this.attempt.run.finalSummary;
+  }
+
+  /** Abandons an unfinished attempt. Never saves. Idempotent. */
+  discardAttempt(): boolean {
+    if (!this.attempt) return false;
+    const changed = this.attempt.run.discard(now());
+    this.controller.resume(); // no-op unless the loop was paused; keeps the live check alive
+    this.emit();
+    return changed;
+  }
+
+  /** Returns to the live check after a finished or discarded attempt. Does not start anything. */
+  dismissSummary(): boolean {
+    if (!this.attempt) return false;
+    const phase = this.attempt.run.phase;
+    if (phase !== "finished" && phase !== "discarded") return false;
+    this.attempt = null;
+    this.emit();
+    return true;
+  }
+
+  isActive(): boolean {
+    return !!this.attempt && isUnfinished(this.attempt.run.phase);
+  }
+
+  phase(): RunPhase {
+    return this.attempt ? this.attempt.run.phase : "idle";
+  }
+
+  snapshot(): WorkoutSnapshot {
+    const run = this.attempt?.run;
+    return {
+      phase: run ? run.phase : "idle",
+      reps: run ? run.reps : 0,
+      elapsedMs: run ? run.elapsed(now()) : 0,
+      rejection: run ? run.lastRejection : null,
+      failure: run ? run.failure : null,
+      summary: run ? run.finalSummary : null,
+    };
+  }
+
+  /** Page unmount. Discards any unfinished attempt, then releases camera and model. */
+  dispose(): void {
+    if (this.attempt && isUnfinished(this.attempt.run.phase)) {
+      this.attempt.run.discard(now());
+    }
+    this.controller.dispose();
+    this.emit();
+  }
+
+  private startLoop(loaded: LoadedModel) {
+    const video = this.opts.getVideo();
+    if (!video) throw new Error(NOT_MOUNTED);
+    const loop = runVideoLoop({
+      video,
+      landmarker: loaded.landmarker,
+      onResult: (raw, ts, size) => this.onFrame(raw, ts, size, video),
+      onError: () => {
+        // A bad frame is skipped and the loop keeps running.
+      },
+    });
+    return { stop: () => loop.stop() };
+  }
+
+  private onFrame(raw: Parameters<PushUpSession["handleResult"]>[0], ts: number, size: { width: number; height: number }, video: HTMLVideoElement): void {
+    const live = this.attempt && isUnfinished(this.attempt.run.phase) ? this.attempt : null;
+    const session = live ? live.session : this.preview;
+    const result = session.handleResult(raw, ts, size);
+    const frame = toPoseFrame(raw, ts, size);
+    const framing = evaluateFraming(frame.landmarks);
+    this.readiness = updateReadiness(this.readiness, framing, ts);
+    drawSkeleton(this.opts.getCanvas(), video, frame.landmarks, this.opts.skeletonOn());
+    this.opts.onView({
+      tracking: trackingLabel(result.tracking.status),
+      ready: this.readiness.ready,
+      hasPose: framing.state !== "no_pose",
+      calibrationHint: result.calibration?.hint ?? null,
+      calibrationProgress: result.calibration?.progress ?? null,
+      feedback: liveFeedback({ paused: false, framing, ready: this.readiness.ready, frame: result }),
+    });
+    if (live) {
+      live.run.onFrame({ tMs: ts, repCount: result.repCount, events: result.events });
+      this.emit();
+    }
+  }
+
+  private handleStage(stage: LiveStage, error?: LiveError): void {
+    if (stage === "starting-camera") {
+      // A new loop lifetime: any unfinished attempt is discarded, never resumed.
+      if (this.attempt && isUnfinished(this.attempt.run.phase)) this.attempt.run.discard(now());
+    }
+    if (stage === "error" && this.attempt && isUnfinished(this.attempt.run.phase)) {
+      this.attempt.run.discard(now()); // camera, video, model or loop failed: discard, never finish
+    }
+    this.opts.onStage(stage, error);
+    this.emit();
+  }
+
+  private emit(): void {
+    const p = this.phase();
+    if (p !== this.lastPhase) {
+      this.lastPhase = p;
+      this.opts.onPhase(p);
+    }
+  }
 }
 
 /**
