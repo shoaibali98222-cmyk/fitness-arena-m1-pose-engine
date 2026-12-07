@@ -3,3 +3,4 @@ dist/
 dist-app/
 app/public/lab/
 *.log
+.env.local
