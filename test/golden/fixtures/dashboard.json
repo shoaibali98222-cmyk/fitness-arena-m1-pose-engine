@@ -1,0 +1,308 @@
+{
+  "today": "2026-06-15",
+  "profile": {
+    "id": "golden",
+    "displayName": "Golden",
+    "handle": "golden",
+    "memberSince": "2026-03-01"
+  },
+  "level": {
+    "level": 15,
+    "title": "Athlete",
+    "totalXp": 6685,
+    "xpIntoLevel": 735,
+    "xpForNextLevel": 800,
+    "xpRemaining": 65,
+    "fraction": 0.91875
+  },
+  "stats": {
+    "totalWorkouts": 71,
+    "totalReps": 1301,
+    "bestSet": 35,
+    "currentStreak": 4,
+    "longestStreak": 6,
+    "trainedToday": true,
+    "streakAtRisk": false,
+    "repsToday": 16,
+    "last7": [
+      {
+        "dayKey": "2026-06-09",
+        "reps": 8,
+        "workouts": 1,
+        "isToday": false,
+        "isFuture": false
+      },
+      {
+        "dayKey": "2026-06-10",
+        "reps": 48,
+        "workouts": 2,
+        "isToday": false,
+        "isFuture": false
+      },
+      {
+        "dayKey": "2026-06-11",
+        "reps": 0,
+        "workouts": 0,
+        "isToday": false,
+        "isFuture": false
+      },
+      {
+        "dayKey": "2026-06-12",
+        "reps": 8,
+        "workouts": 1,
+        "isToday": false,
+        "isFuture": false
+      },
+      {
+        "dayKey": "2026-06-13",
+        "reps": 28,
+        "workouts": 1,
+        "isToday": false,
+        "isFuture": false
+      },
+      {
+        "dayKey": "2026-06-14",
+        "reps": 25,
+        "workouts": 1,
+        "isToday": false,
+        "isFuture": false
+      },
+      {
+        "dayKey": "2026-06-15",
+        "reps": 16,
+        "workouts": 1,
+        "isToday": true,
+        "isFuture": false
+      }
+    ],
+    "repsLast7": 133,
+    "activeDaysLast7": 6,
+    "week": [
+      {
+        "dayKey": "2026-06-15",
+        "reps": 16,
+        "workouts": 1,
+        "isToday": true,
+        "isFuture": false
+      },
+      {
+        "dayKey": "2026-06-16",
+        "reps": 0,
+        "workouts": 0,
+        "isToday": false,
+        "isFuture": true
+      },
+      {
+        "dayKey": "2026-06-17",
+        "reps": 0,
+        "workouts": 0,
+        "isToday": false,
+        "isFuture": true
+      },
+      {
+        "dayKey": "2026-06-18",
+        "reps": 0,
+        "workouts": 0,
+        "isToday": false,
+        "isFuture": true
+      },
+      {
+        "dayKey": "2026-06-19",
+        "reps": 0,
+        "workouts": 0,
+        "isToday": false,
+        "isFuture": true
+      },
+      {
+        "dayKey": "2026-06-20",
+        "reps": 0,
+        "workouts": 0,
+        "isToday": false,
+        "isFuture": true
+      },
+      {
+        "dayKey": "2026-06-21",
+        "reps": 0,
+        "workouts": 0,
+        "isToday": false,
+        "isFuture": true
+      }
+    ],
+    "repsThisWeek": 16,
+    "activeDaysThisWeek": 1
+  },
+  "missions": [
+    {
+      "mission": {
+        "id": "daily-reps-30",
+        "title": "Daily volume",
+        "description": "Complete 30 push-ups today",
+        "metric": "reps_today",
+        "target": 30,
+        "xpReward": 100
+      },
+      "current": 16,
+      "target": 30,
+      "fraction": 0.5333333333333333,
+      "done": false
+    },
+    {
+      "mission": {
+        "id": "daily-set-15",
+        "title": "Strong set",
+        "description": "Do 15 push-ups in one workout",
+        "metric": "best_set_today",
+        "target": 15,
+        "xpReward": 100
+      },
+      "current": 16,
+      "target": 15,
+      "fraction": 1,
+      "done": true
+    },
+    {
+      "mission": {
+        "id": "daily-sessions-2",
+        "title": "Double session",
+        "description": "Complete 2 workouts today",
+        "metric": "workouts_today",
+        "target": 2,
+        "xpReward": 70
+      },
+      "current": 1,
+      "target": 2,
+      "fraction": 0.5,
+      "done": false
+    }
+  ],
+  "missionsDone": 1,
+  "achievements": {
+    "unlockedCount": 9,
+    "total": 13,
+    "recent": [
+      {
+        "def": {
+          "id": "reps-1000",
+          "title": "Thousand Club",
+          "description": "Do 1,000 push-ups in total",
+          "category": "volume",
+          "metric": "total_reps",
+          "target": 1000
+        },
+        "current": 1301,
+        "progress": 1,
+        "unlocked": true,
+        "unlockedOn": "2026-05-25"
+      },
+      {
+        "def": {
+          "id": "reps-500",
+          "title": "Five Hundred",
+          "description": "Do 500 push-ups in total",
+          "category": "volume",
+          "metric": "total_reps",
+          "target": 500
+        },
+        "current": 1301,
+        "progress": 1,
+        "unlocked": true,
+        "unlockedOn": "2026-04-12"
+      },
+      {
+        "def": {
+          "id": "workouts-25",
+          "title": "Regular",
+          "description": "Complete 25 workouts",
+          "category": "consistency",
+          "metric": "total_workouts",
+          "target": 25
+        },
+        "current": 71,
+        "progress": 1,
+        "unlocked": true,
+        "unlockedOn": "2026-04-03"
+      }
+    ],
+    "next": [
+      {
+        "def": {
+          "id": "streak-7",
+          "title": "Full Week",
+          "description": "Train 7 days in a row",
+          "category": "consistency",
+          "metric": "longest_streak",
+          "target": 7
+        },
+        "current": 6,
+        "progress": 0.8571428571428571,
+        "unlocked": false,
+        "unlockedOn": null
+      },
+      {
+        "def": {
+          "id": "set-50",
+          "title": "Half Century",
+          "description": "Do 50 push-ups in one workout",
+          "category": "strength",
+          "metric": "best_set",
+          "target": 50
+        },
+        "current": 35,
+        "progress": 0.7,
+        "unlocked": false,
+        "unlockedOn": null
+      }
+    ]
+  },
+  "recent": [
+    {
+      "workout": {
+        "id": "g-71",
+        "dayKey": "2026-06-15",
+        "startedAt": "2026-06-15T08:15:00.000Z",
+        "exercise": "pushups",
+        "reps": 16,
+        "durationSec": 101,
+        "xpEarned": 80
+      },
+      "xp": 80
+    },
+    {
+      "workout": {
+        "id": "g-70",
+        "dayKey": "2026-06-14",
+        "startedAt": "2026-06-14T07:15:00.000Z",
+        "exercise": "pushups",
+        "reps": 25,
+        "durationSec": 120,
+        "xpEarned": 125
+      },
+      "xp": 125
+    },
+    {
+      "workout": {
+        "id": "g-69",
+        "dayKey": "2026-06-13",
+        "startedAt": "2026-06-13T07:15:00.000Z",
+        "exercise": "pushups",
+        "reps": 28,
+        "durationSec": 179,
+        "xpEarned": 140
+      },
+      "xp": 140
+    },
+    {
+      "workout": {
+        "id": "g-68",
+        "dayKey": "2026-06-12",
+        "startedAt": "2026-06-12T07:15:00.000Z",
+        "exercise": "pushups",
+        "reps": 8,
+        "durationSec": 259,
+        "xpEarned": 40
+      },
+      "xp": 40
+    }
+  ],
+  "weeklyRank": null
+}

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { IconName } from "../nav.ts";
 
 /** Navigation icons plus the small set used inside screens. */
-export type UiIconName = IconName | "check" | "flame" | "trophy" | "bolt" | "clock" | "arrow" | "play";
+export type UiIconName = IconName | "check" | "flame" | "trophy" | "bolt" | "clock" | "arrow" | "play" | "target" | "calendar" | "skip";
 
 const PATHS: Record<UiIconName, ReactNode> = {
   dashboard: (
@@ -38,6 +38,20 @@ const PATHS: Record<UiIconName, ReactNode> = {
     </>
   ),
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  target: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <circle cx="12" cy="12" r="4" />
+      <circle cx="12" cy="12" r="0.8" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="4" y="5.5" width="16" height="14.5" rx="2" />
+      <path d="M4 10h16M9 3.5v4M15 3.5v4" />
+    </>
+  ),
+  skip: <path d="M6 6l6 6-6 6M13 6l6 6-6 6" />,
   flame: (
     <path d="M12 3c.6 3.2 4.8 5.3 4.8 9.8a4.8 4.8 0 0 1-9.6 0c0-2 1-3.4 2.2-4.6.2 1.5.9 2.3 1.7 2.7C11 8.3 11.1 5.3 12 3z" />
   ),
