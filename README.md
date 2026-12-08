@@ -156,3 +156,5 @@ Requires Node >= 22.18 (runs TypeScript natively).
 
 ## Next
 M2 product frontend (React, self-hosted model, polished UI), after M3 real-data validation of counting accuracy and threshold tuning.
+ 
+Netlify environment configuration updated.
