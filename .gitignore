@@ -4,3 +4,8 @@ dist-app/
 app/public/lab/
 *.log
 .env.local
+# Environment files: never commit them. Only the placeholder template is tracked.
+.env
+.env.*
+.env.*.local
+!.env.example

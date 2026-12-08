@@ -1,6 +1,7 @@
 import { createContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { AUTH_ERROR_MESSAGES, sessionStatus, signInOutcome, signUpOutcome, type AuthOutcome } from "./authCore.ts";
+import { confirmationRedirectUrl } from "./authRedirect.ts";
 import { validateDisplayName, validateEmail, validatePassword } from "./authValidation.ts";
 import { getSupabaseClient } from "./supabaseClient.ts";
 
@@ -77,7 +78,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const { data, error } = await client.auth.signUp({
             email: e.value,
             password: p.value,
-            options: { data: { display_name: n.value } },
+            // The confirmation link returns to /account on this site. Supabase only honours addresses on its
+            // Redirect URLs allow-list; any other value falls back to the project Site URL.
+            options: {
+              data: { display_name: n.value },
+              emailRedirectTo: confirmationRedirectUrl(window.location.origin) ?? undefined,
+            },
           });
           return signUpOutcome(data, error);
         } catch {

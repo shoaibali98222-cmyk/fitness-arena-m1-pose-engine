@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEV_PATH, LAB_PATH, NAV_ITEMS } from "../app/src/nav.ts";
+import { ACCOUNT_PATH, DEV_PATH, LAB_PATH, NAV_ITEMS } from "../app/src/nav.ts";
 
 test("navigation covers the five M2 sections in order", () => {
   assert.deepEqual(NAV_ITEMS.map((i) => i.label), ["Dashboard", "Workout", "Missions", "Rankings", "Multiplayer"]);
@@ -26,4 +26,12 @@ test("developer routes do not collide with the app or the lab", () => {
   assert.ok(!NAV_ITEMS.some((i) => i.path === DEV_PATH));
   assert.ok(LAB_PATH.startsWith("/lab") && LAB_PATH.endsWith("/"));
   assert.ok(!NAV_ITEMS.some((i) => i.path.startsWith("/lab")));
+});
+
+test("the account route is outside the five main sections and does not collide with other routes", () => {
+  assert.equal(ACCOUNT_PATH, "/account");
+  assert.equal(NAV_ITEMS.length, 5);
+  assert.ok(!NAV_ITEMS.some((i) => i.path === ACCOUNT_PATH));
+  assert.notEqual(ACCOUNT_PATH, DEV_PATH);
+  assert.ok(!ACCOUNT_PATH.startsWith("/lab"));
 });

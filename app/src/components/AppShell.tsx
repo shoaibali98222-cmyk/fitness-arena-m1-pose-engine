@@ -1,6 +1,9 @@
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { Icon } from "./Icon.tsx";
-import { DEV_PATH, LAB_PATH, NAV_ITEMS } from "../nav.ts";
+import { accountEntry, metadataDisplayName } from "../auth/accountView.ts";
+import { useAuth } from "../auth/useAuth.ts";
+import { ACCOUNT_PATH, DEV_PATH, LAB_PATH, NAV_ITEMS } from "../nav.ts";
+import { initials } from "../lib/format.ts";
 
 function Brand() {
   return (
@@ -25,6 +28,50 @@ const tabLink = ({ isActive }: { isActive: boolean }) =>
     isActive ? "text-accent" : "text-muted",
   ].join(" ");
 
+/** Account entry state shared by the sidebar and the mobile top bar. Reads only the session, no extra request. */
+function useAccountEntry() {
+  const auth = useAuth();
+  return accountEntry(auth.status, metadataDisplayName(auth.user?.user_metadata));
+}
+
+function AccountBadge({ initialsFrom, className }: { initialsFrom: string | null; className: string }) {
+  return (
+    <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-full bg-accent-soft font-semibold text-accent ${className}`}>
+      {initialsFrom ? initials(initialsFrom) : <Icon name="user" className="size-4" />}
+    </span>
+  );
+}
+
+/** Desktop: the account entry above the stage note in the sidebar footer. */
+function SidebarAccountLink() {
+  const entry = useAccountEntry();
+  return (
+    <NavLink to={ACCOUNT_PATH} className={sideLink}>
+      <AccountBadge initialsFrom={entry.initialsFrom} className="size-7 text-xs" />
+      <span className="min-w-0">
+        <span className="block truncate">{entry.title}</span>
+        {entry.hint && <span className="block truncate text-xs font-normal text-muted">{entry.hint}</span>}
+      </span>
+    </NavLink>
+  );
+}
+
+/** Mobile: one icon in the top bar, so the bottom bar keeps its five tabs. */
+function MobileAccountLink() {
+  const entry = useAccountEntry();
+  return (
+    <NavLink
+      to={ACCOUNT_PATH}
+      aria-label={entry.ariaLabel}
+      className={({ isActive }) =>
+        `-my-1 grid size-11 place-items-center rounded-full transition-colors ${isActive ? "text-accent" : "text-muted hover:text-ink"}`
+      }
+    >
+      <AccountBadge initialsFrom={entry.initialsFrom} className="size-8 text-xs" />
+    </NavLink>
+  );
+}
+
 export function AppShell() {
   return (
     <div className="min-h-dvh bg-canvas text-ink md:grid md:grid-cols-[15rem_minmax(0,1fr)]">
@@ -41,13 +88,21 @@ export function AppShell() {
             </NavLink>
           ))}
         </nav>
-        <p className="mt-auto px-5 py-4 text-xs text-muted">M2 · Stage 0 skeleton</p>
+        <div className="mt-auto">
+          <div className="px-3 pb-2">
+            <SidebarAccountLink />
+          </div>
+          <p className="px-5 py-4 text-xs text-muted">M2 · Stage 0 skeleton</p>
+        </div>
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col">
         {/* Mobile top bar */}
         <header className="sticky top-0 z-10 border-b border-line bg-surface px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] md:hidden">
-          <Brand />
+          <div className="flex items-center justify-between gap-3">
+            <Brand />
+            <MobileAccountLink />
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 pb-28 md:px-8 md:py-10 md:pb-10">

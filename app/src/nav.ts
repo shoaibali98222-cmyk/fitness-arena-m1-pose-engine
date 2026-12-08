@@ -43,5 +43,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
 
 /** Developer routes, deliberately outside the primary navigation. */
 export const DEV_PATH = "/dev";
+/** The account screen. Not a NAV_ITEM: it is reached from the sidebar footer and the mobile top bar. */
+export const ACCOUNT_PATH = "/account";
 /** The M1 developer lab: a separate static page, so it must be opened with a normal link, not the router. */
 export const LAB_PATH = "/lab/";

@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import type { RouteObject } from "react-router-dom";
 import { AppShell } from "./components/AppShell.tsx";
 import { PlaceholderPage } from "./components/PlaceholderPage.tsx";
-import { NAV_ITEMS, DEV_PATH } from "./nav.ts";
+import { ACCOUNT_PATH, NAV_ITEMS, DEV_PATH } from "./nav.ts";
+import { Account } from "./pages/Account.tsx";
 import { Dashboard } from "./pages/Dashboard.tsx";
 import { DevStatus } from "./pages/DevStatus.tsx";
 import { NotFound } from "./pages/NotFound.tsx";
@@ -33,6 +34,7 @@ export const appRoutes: RouteObject[] = [
       ...NAV_ITEMS.map((item) => ({ path: item.path, element: PAGES[item.path] ?? <PlaceholderPage item={item} /> })),
       { path: LIVE_PATH, element: <WorkoutLive /> },
       { path: HISTORY_PATH, element: <WorkoutHistory /> },
+      { path: ACCOUNT_PATH, element: <Account /> },
       { path: DEV_PATH, element: <DevStatus /> },
       { path: "*", element: <NotFound /> },
     ],
