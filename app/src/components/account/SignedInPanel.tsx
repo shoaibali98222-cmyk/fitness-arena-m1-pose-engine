@@ -74,7 +74,7 @@ export function SignedInPanel({
       {profileNote && <p className="mt-3 text-xs text-muted">{profileNote}</p>}
 
       <p className="mt-5 rounded-xl bg-raised px-4 py-3 text-sm text-muted">
-        Your workouts are still saved on this device only. Syncing them to your account is not available yet.
+        Your accepted workouts load from your account and appear on the dashboard. New sessions are still saved on this device only, because sending workouts to your account is not connected to the workout screen yet.
       </p>
 
       {error && <div className="mt-4"><Banner tone="error">{error}</Banner></div>}

@@ -4,6 +4,8 @@ import { ProgressBar } from "../components/ui/ProgressBar.tsx";
 import { MissionCard } from "../components/missions/MissionCard.tsx";
 import { MilestoneGrid } from "../components/missions/MilestoneGrid.tsx";
 import { useMissions } from "../data/useMissions.ts";
+import { missionsAccess } from "../data/missionsAccess.ts";
+import { useAuth } from "../auth/useAuth.ts";
 import { WEEKLY_CHALLENGES, type TieredMissionDef } from "../game.ts";
 import { Link } from "react-router-dom";
 
@@ -14,7 +16,37 @@ const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-
  * as clearly labelled practice indicators only. It never completes a mission, earns XP or extends a streak.
  */
 export function Missions() {
+  const auth = useAuth();
+  const access = missionsAccess(auth.status);
   const { state, lastSkip, skip } = useMissions();
+
+  // Signed-in accounts do not get local or Beta mission progress. Until account-aware progress exists, show a locked state.
+  if (access === "account-locked") {
+    return (
+      <div className="space-y-6">
+        <header>
+          <p className="text-xs font-medium text-muted">Play</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight">Missions</h1>
+        </header>
+        <Card title="Not available yet" subtitle="Missions are not available for accounts yet">
+          <EmptyNote>
+            Your account&apos;s mission progress is not connected yet, so this page shows nothing rather than local or Beta progress.
+          </EmptyNote>
+          <Link to="/" className="mt-4 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline">
+            Back to dashboard
+          </Link>
+        </Card>
+      </div>
+    );
+  }
+  if (access === "checking") {
+    return (
+      <div className="space-y-4" aria-busy="true">
+        <h1 className="text-2xl font-semibold tracking-tight">Missions</h1>
+        <EmptyNote>Loading your missions…</EmptyNote>
+      </div>
+    );
+  }
 
   if (state.status === "loading") {
     return (

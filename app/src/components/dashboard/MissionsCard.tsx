@@ -1,10 +1,17 @@
 import { Link } from "react-router-dom";
 import type { MissionProgress } from "../../game.ts";
 import { Icon } from "../Icon.tsx";
-import { Card } from "../ui/Card.tsx";
+import { Card, EmptyNote } from "../ui/Card.tsx";
 import { ProgressBar } from "../ui/ProgressBar.tsx";
 
-export function MissionsCard({ missions, done }: { missions: MissionProgress[]; done: number }) {
+export function MissionsCard({ missions, done, locked = false }: { missions: MissionProgress[]; done: number; locked?: boolean }) {
+  if (locked) {
+    return (
+      <Card title="Daily missions" subtitle="Not available yet">
+        <EmptyNote>Missions are not available for accounts yet.</EmptyNote>
+      </Card>
+    );
+  }
   return (
     <Card
       title="Daily missions"

@@ -3,7 +3,7 @@ import { formatDayLabel, formatDuration, formatTime } from "../../lib/format.ts"
 import { Icon } from "../Icon.tsx";
 import { Card, EmptyNote } from "../ui/Card.tsx";
 
-export function RecentActivityCard({ recent, today }: { recent: RecentWorkout[]; today: DayKey }) {
+export function RecentActivityCard({ recent, today, showXp = true }: { recent: RecentWorkout[]; today: DayKey; showXp?: boolean }) {
   return (
     <Card title="Recent activity" subtitle="Your latest workouts">
       {recent.length === 0 ? (
@@ -23,7 +23,7 @@ export function RecentActivityCard({ recent, today }: { recent: RecentWorkout[];
               </div>
               <div className="text-right">
                 <p className="text-sm font-semibold tabular-nums">{workout.reps} reps</p>
-                <p className="text-xs tabular-nums text-success">+{xp} XP</p>
+                {showXp && <p className="text-xs tabular-nums text-success">+{xp} XP</p>}
               </div>
             </li>
           ))}

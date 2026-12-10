@@ -1,0 +1,77 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { dayKeyOf, type ProgressSnapshot } from "../game.ts";
+import { acceptedWorkoutRecords, profileDisplayName } from "./remoteProgress.ts";
+import type { ProgressRepository } from "./repository.ts";
+
+export const SUBMISSION_PAGE_SIZE = 1000;
+const MAX_PAGES = 200;
+
+/**
+ * Account progress from Supabase. Read-only: it never inserts, updates or deletes. It asks only for the
+ * signed-in user's own accepted submissions; RLS and the owner filter both apply, and the mapping drops any row
+ * that is not accepted or not owned.
+ */
+export class SupabaseProgressRepository implements ProgressRepository {
+  private readonly client: SupabaseClient;
+  private readonly userId: string;
+  private readonly createdAt: string | null;
+
+  constructor(client: SupabaseClient, userId: string, createdAt: string | null) {
+    this.client = client;
+    this.userId = userId;
+    this.createdAt = createdAt;
+  }
+
+  async load(): Promise<ProgressSnapshot> {
+    const [displayName, workouts] = await Promise.all([this.loadDisplayName(), this.loadAcceptedWorkouts()]);
+    const created = this.createdAt ? new Date(this.createdAt) : null;
+    return {
+      profile: {
+        id: this.userId,
+        displayName,
+        handle: "",
+        memberSince: dayKeyOf(created && !Number.isNaN(created.getTime()) ? created : new Date()),
+      },
+      workouts,
+      bonusXp: 0,
+      weeklyRank: null,
+    };
+  }
+
+  private async loadDisplayName(): Promise<string> {
+    try {
+      const { data, error } = await this.client
+        .from("profiles")
+        .select("display_name")
+        .eq("id", this.userId)
+        .maybeSingle();
+      return error ? "Athlete" : profileDisplayName(data);
+    } catch {
+      return "Athlete";
+    }
+  }
+
+  private async loadAcceptedWorkouts() {
+    const rows: unknown[] = [];
+    try {
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const from = page * SUBMISSION_PAGE_SIZE;
+        const { data, error } = await this.client
+          .from("workout_submissions")
+          .select("id, user_id, reps, duration_seconds, started_at, status")
+          .eq("user_id", this.userId)
+          .eq("status", "accepted")
+          .order("started_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, from + SUBMISSION_PAGE_SIZE - 1);
+        if (error) throw new Error("Could not load your workouts.");
+        const batch = Array.isArray(data) ? data : [];
+        rows.push(...batch);
+        if (batch.length < SUBMISSION_PAGE_SIZE) return acceptedWorkoutRecords(rows, this.userId);
+      }
+    } catch {
+      throw new Error("Could not load your workouts.");
+    }
+    throw new Error("Your workout history is too large to load here.");
+  }
+}

@@ -1,29 +1,40 @@
 import { useEffect, useState } from "react";
-import { buildDashboard, type DashboardData } from "../game.ts";
+import { buildDashboard } from "../game.ts";
 import { localRepository } from "./localRepository.ts";
+import { LOCAL_SCOPE, reconcileEntry, stateForScope, type DashboardState, type ScopedEntry } from "./dashboardScope.ts";
 import type { ProgressRepository } from "./repository.ts";
 
-export type DashboardState =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "ready"; data: DashboardData };
+export type { DashboardState } from "./dashboardScope.ts";
 
-/** Loads progress from the repository and derives the dashboard view-model. */
-export function useDashboard(repo: ProgressRepository = localRepository): { state: DashboardState; retry: () => void } {
-  const [state, setState] = useState<DashboardState>({ status: "loading" });
+/**
+ * Loads progress from the repository for one scope and derives the dashboard view-model. A scope change
+ * (account switch or sign-out) shows loading at once and releases the previous scope's data; a late result
+ * from an earlier scope is discarded.
+ */
+export function useDashboard(
+  repo: ProgressRepository = localRepository,
+  scope: string = LOCAL_SCOPE,
+): { state: DashboardState; retry: () => void } {
+  const [entry, setEntry] = useState<ScopedEntry | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    setState({ status: "loading" });
+    setEntry((prev) => reconcileEntry(prev, scope));
     repo
       .load()
-      .then((snapshot) => { if (!cancelled) setState({ status: "ready", data: buildDashboard(snapshot, new Date()) }); })
+      .then((snapshot) => {
+        if (!cancelled) setEntry({ scope, state: { status: "ready", data: buildDashboard(snapshot, new Date()) } });
+      })
       .catch((err: unknown) => {
-        if (!cancelled) setState({ status: "error", message: err instanceof Error ? err.message : "Could not load your data." });
+        if (!cancelled) {
+          setEntry({ scope, state: { status: "error", message: err instanceof Error ? err.message : "Could not load your data." } });
+        }
       });
-    return () => { cancelled = true; };
-  }, [repo, attempt]);
+    return () => {
+      cancelled = true;
+    };
+  }, [repo, scope, attempt]);
 
-  return { state, retry: () => setAttempt((n) => n + 1) };
+  return { state: stateForScope(entry, scope), retry: () => setAttempt((n) => n + 1) };
 }

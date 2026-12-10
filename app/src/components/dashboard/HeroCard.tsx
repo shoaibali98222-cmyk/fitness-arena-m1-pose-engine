@@ -7,7 +7,7 @@ import { Chip } from "../ui/Chip.tsx";
 import { ProgressBar } from "../ui/ProgressBar.tsx";
 
 /** Welcome, level, streak, the primary action, and progress to the next level. */
-export function HeroCard({ data, greeting }: { data: DashboardData; greeting: string }) {
+export function HeroCard({ data, greeting, showXp = true, showStreak = true }: { data: DashboardData; greeting: string; showXp?: boolean; showStreak?: boolean }) {
   const { profile, level, stats } = data;
   return (
     <section aria-label="Welcome and level" className="rounded-xl border border-line bg-surface">
@@ -18,8 +18,8 @@ export function HeroCard({ data, greeting }: { data: DashboardData; greeting: st
             <p className="text-sm text-muted">{greeting}</p>
             <p className="truncate text-2xl font-semibold tracking-tight">{firstName(profile.displayName)}</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <Chip tone="accent">Level {level.level} · {level.title}</Chip>
-              {stats.currentStreak > 0 && (
+              {showXp && <Chip tone="accent">Level {level.level} · {level.title}</Chip>}
+              {showStreak && stats.currentStreak > 0 && (
                 <Chip tone="energy">
                   <Icon name="flame" className="size-3.5" />
                   {stats.currentStreak}-day streak
@@ -41,6 +41,7 @@ export function HeroCard({ data, greeting }: { data: DashboardData; greeting: st
         </div>
       </div>
 
+      {showXp && (
       <div className="border-t border-line p-5 sm:p-6">
         <div className="flex items-baseline justify-between gap-3">
           <p className="text-sm font-medium">Progress to Level {level.level + 1}</p>
@@ -55,6 +56,7 @@ export function HeroCard({ data, greeting }: { data: DashboardData; greeting: st
           {formatNumber(level.xpRemaining)} XP to go · {formatNumber(level.totalXp)} XP total
         </p>
       </div>
+      )}
     </section>
   );
 }
