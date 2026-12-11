@@ -12,6 +12,10 @@ import { LiveWorkout, describeLiveProblem, type LiveView, type WorkoutSnapshot }
 import type { RunPhase } from "../workout/workoutRun.ts";
 import type { CountdownView } from "../workout/readyCountdown.ts";
 import { saveBetaSummary, type SaveOutcome } from "../workout/betaHistory.ts";
+import { useAuth } from "../auth/useAuth.ts";
+import { newSessionUuid } from "../data/outbox/ids.ts";
+import { submitStandardWorkout } from "../data/outbox/outboxRuntime.ts";
+import type { StandardUi } from "../data/outbox/standardView.ts";
 import { rejectionMessage } from "../workout/workoutFeedback.ts";
 import { DISCARD_PROMPT, shouldBlockNavigation } from "../workout/workoutGuard.ts";
 
@@ -50,6 +54,12 @@ export function WorkoutLive() {
   const [countdown, setCountdown] = useState<CountdownView>({ state: "off", secondsLeft: 0 });
   const [readDepth] = useState(() => () => latest.current?.depth ?? null);
   const [saveOutcome, setSaveOutcome] = useState<SaveOutcome | null>(null);
+  const [summaryMode, setSummaryMode] = useState<"beta" | "standard">("beta");
+  const [standard, setStandard] = useState<StandardUi | null>(null);
+  // The signed-in user as of the latest render. LiveWorkout reads it once per attempt, when the attempt is created.
+  const auth = useAuth();
+  const authRef = useRef({ signedIn: false, userId: null as string | null });
+  authRef.current = { signedIn: auth.status === "signed-in", userId: auth.user?.id ?? null };
   const savedSummaries = useRef(new WeakSet<object>()); // one summary object per finished attempt: never saved twice
   const [snap, setSnap] = useState<WorkoutSnapshot>({ phase: "idle", reps: 0, elapsedMs: 0, rejection: null, failure: null, summary: null });
 
@@ -58,6 +68,16 @@ export function WorkoutLive() {
       getVideo: () => videoRef.current,
       getCanvas: () => canvasRef.current,
       skeletonOn: () => skeletonRef.current,
+      // Signed in: a Standard attempt owned by this user, with a fresh UUID. Anything else: a local-only Beta attempt.
+      attemptIdentity: () => {
+        const a = authRef.current;
+        if (!a.signedIn || !a.userId) return { mode: "beta" };
+        try {
+          return { mode: "standard", ownerId: a.userId, sessionId: newSessionUuid() };
+        } catch {
+          return { mode: "beta" }; // no secure random source: never submit under a weak id
+        }
+      },
       onView: (v) => {
         latest.current = v;
       },
@@ -135,6 +155,28 @@ export function WorkoutLive() {
     const summary = workout.finish();
     if (!summary || savedSummaries.current.has(summary)) return;
     savedSummaries.current.add(summary);
+    // A Standard attempt is owned by the user captured when it was created, even if they have since signed out.
+    const info = workout.attemptInfo();
+    if (info && info.identity.mode === "standard") {
+      setSummaryMode("standard");
+      setSaveOutcome(null);
+      if (summary.reps >= 1 && info.wall) {
+        setStandard("submitting");
+        void submitStandardWorkout({
+          ownerId: info.identity.ownerId,
+          clientSessionId: info.identity.sessionId,
+          reps: summary.reps,
+          activeMs: summary.activeMs,
+          startedAt: info.wall.startedAt,
+          completedAt: info.wall.completedAt,
+        }).then(setStandard);
+      } else {
+        setStandard(null);
+      }
+      return;
+    }
+    setSummaryMode("beta");
+    setStandard(null);
     setSaveOutcome(saveBetaSummary(summary));
   };
 
@@ -287,8 +329,11 @@ export function WorkoutLive() {
             <WorkoutSummary
               summary={snap.summary}
               saveOutcome={saveOutcome}
+              mode={summaryMode}
+              standard={standard}
               onStartAnother={() => {
                 setSaveOutcome(null);
+                setStandard(null);
                 workout.dismissSummary();
               }}
             />

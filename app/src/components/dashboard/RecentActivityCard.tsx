@@ -23,7 +23,7 @@ export function RecentActivityCard({ recent, today, showXp = true }: { recent: R
               </div>
               <div className="text-right">
                 <p className="text-sm font-semibold tabular-nums">{workout.reps} reps</p>
-                {showXp && <p className="text-xs tabular-nums text-success">+{xp} XP</p>}
+                {showXp && xp > 0 && <p className="text-xs tabular-nums text-success">+{xp} XP</p>}
               </div>
             </li>
           ))}

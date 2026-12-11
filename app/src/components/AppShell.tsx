@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet } from "react-router-dom";
 import { Icon } from "./Icon.tsx";
 import { accountEntry, metadataDisplayName } from "../auth/accountView.ts";
 import { useAuth } from "../auth/useAuth.ts";
+import { useOutboxSyncRunner } from "../data/outbox/useOutboxSync.ts";
 import { ACCOUNT_PATH, DEV_PATH, LAB_PATH, NAV_ITEMS } from "../nav.ts";
 import { initials } from "../lib/format.ts";
 
@@ -73,6 +74,9 @@ function MobileAccountLink() {
 }
 
 export function AppShell() {
+  // Delivers the signed-in user's queued Standard workouts. Idle when signed out; follows account changes.
+  const auth = useAuth();
+  useOutboxSyncRunner(auth.status === "signed-in" ? auth.user?.id ?? null : null);
   return (
     <div className="min-h-dvh bg-canvas text-ink md:grid md:grid-cols-[15rem_minmax(0,1fr)]">
       {/* Desktop sidebar */}

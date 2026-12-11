@@ -18,6 +18,7 @@ import { WorkoutRun, type RejectReason, type RunPhase, type RunSummary } from ".
 import { isUnfinished } from "./workoutGuard.ts";
 import { ReadyCountdown, type CountdownView } from "./readyCountdown.ts";
 import { DepthTracker, type DepthView } from "./depthMeter.ts";
+import { wallTimesFor, type WallTimes } from "./wallTimes.ts";
 
 /** What the page needs for each analysed frame. Tracking is M1's status; calibration is M1's own hint. */
 export interface LiveView {
@@ -40,7 +41,18 @@ export interface WorkoutSnapshot {
   summary: RunSummary | null;
 }
 
+/**
+ * Who a new attempt belongs to, decided ONCE when the attempt is created and never changed afterwards.
+ * "standard" carries the authenticated user's id and the workout's stable UUID; "beta" is local-only.
+ */
+export type AttemptIdentity = { mode: "beta" } | { mode: "standard"; ownerId: string; sessionId: string };
+
+/** Real wall-clock times of a finished attempt, derived from the M1 clock so pauses cannot skew them. */
+export type AttemptWallTimes = WallTimes;
+
 export interface LiveWorkoutOptions {
+  /** Called when an attempt is created. Absent means every attempt is Beta. */
+  attemptIdentity?(): AttemptIdentity;
   getVideo(): HTMLVideoElement | null;
   getCanvas(): HTMLCanvasElement | null;
   skeletonOn(): boolean;
@@ -56,6 +68,8 @@ const now = () => performance.now(); // the same clock M1 uses for frame timesta
 interface Attempt {
   run: WorkoutRun;
   session: PushUpSession;
+  identity: AttemptIdentity;
+  wall: AttemptWallTimes | null;
 }
 
 export class LiveWorkout {
@@ -102,11 +116,14 @@ export class LiveWorkout {
   /** Begins a new attempt. Refused while an attempt is unfinished, so repeated clicks cannot start two. */
   startWorkout(): boolean {
     if (this.attempt && isUnfinished(this.attempt.run.phase)) return false;
-    const run = new WorkoutRun(`beta-${++this.attemptSeq}`);
+    const identity: AttemptIdentity = this.opts.attemptIdentity?.() ?? { mode: "beta" };
+    const run = identity.mode === "standard"
+      ? new WorkoutRun(identity.sessionId, "standard")
+      : new WorkoutRun(`beta-${++this.attemptSeq}`);
     const session = new PushUpSession(); // one PushUpSession per attempt
     run.begin();
     this.depth.reset();
-    this.attempt = { run, session };
+    this.attempt = { run, session, identity, wall: null };
     session.start(); // M1 calibration begins. Called exactly once for this attempt.
     this.emit();
     return true;
@@ -155,10 +172,18 @@ export class LiveWorkout {
   finish(): RunSummary | null {
     if (!this.attempt) return null;
     const wasPaused = this.attempt.run.phase === "paused";
-    if (!this.attempt.run.finish(now())) return null;
+    const tMs = now();
+    if (!this.attempt.run.finish(tMs)) return null;
+    // Wall-clock times: one Date.now() reading at the end, the start derived from the M1 clock difference.
+    this.attempt.wall = wallTimesFor(this.attempt.run.startedAtMs, tMs, Date.now());
     if (wasPaused) this.controller.resume(); // keep the live check running for the next attempt
     this.emit();
     return this.attempt.run.finalSummary;
+  }
+
+  /** Who the current or just-finished attempt belongs to, and its real start and end times once finished. */
+  attemptInfo(): { identity: AttemptIdentity; wall: AttemptWallTimes | null } | null {
+    return this.attempt ? { identity: this.attempt.identity, wall: this.attempt.wall } : null;
   }
 
   /** Abandons an unfinished attempt. Never saves. Idempotent. */

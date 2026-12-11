@@ -1,22 +1,22 @@
 import type { DashboardData } from "../../game.ts";
 import { formatNumber } from "../../lib/format.ts";
 import { StatTile } from "../ui/StatTile.tsx";
-import { showsStreak, statTileKeys } from "./dashboardModes.ts";
 import { AchievementsCard } from "./AchievementsCard.tsx";
 import { HeroCard } from "./HeroCard.tsx";
 import { MissionsCard } from "./MissionsCard.tsx";
 import { QuickNav } from "./QuickNav.tsx";
 import { RecentActivityCard } from "./RecentActivityCard.tsx";
 import { WeeklyActivityCard } from "./WeeklyActivityCard.tsx";
+import { showsStreak, statTileKeys, type DashboardMode } from "./dashboardModes.ts";
 
 /**
  * The whole dashboard from already-computed data. Pure presentation: no loading, no fetching.
  * `mode` says where the numbers come from; "demo" is labelled so sample data is never mistaken for progress.
  */
-export function DashboardView({ data, greeting, mode = "local" }: { data: DashboardData; greeting: string; mode?: "local" | "demo" | "account" }) {
+export function DashboardView({ data, greeting, mode = "local" }: { data: DashboardData; greeting: string; mode?: DashboardMode }) {
   const { stats } = data;
   const demo = mode === "demo";
-  // Account mode: XP, missions and achievements stay disabled (the reward gate is closed for accounts).
+  // Account mode shows only the agreed statistics. XP, missions, achievements and streaks stay locked.
   const rewardsLocked = mode === "account";
   const tiles = new Set(statTileKeys(mode));
   return (
@@ -29,7 +29,7 @@ export function DashboardView({ data, greeting, mode = "local" }: { data: Dashbo
       )}
       <HeroCard data={data} greeting={greeting} showXp={!rewardsLocked} showStreak={showsStreak(mode)} />
 
-      <section aria-label="Workout overview" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <section aria-label="Workout overview" className={`grid grid-cols-2 gap-3 ${tiles.size === 4 ? "md:grid-cols-4" : "md:grid-cols-2"}`}>
         {tiles.has("workouts") && <StatTile icon="workout" label="Workouts" value={formatNumber(stats.totalWorkouts)} hint={`${stats.activeDaysThisWeek} of 7 days active this week`} />}
         {tiles.has("push-ups") && <StatTile icon="bolt" label="Push-ups" value={formatNumber(stats.totalReps)} hint={`${formatNumber(stats.repsThisWeek)} this week`} />}
         {tiles.has("streak") && <StatTile icon="flame" label="Current streak" value={`${stats.currentStreak} ${stats.currentStreak === 1 ? "day" : "days"}`} hint={`Longest: ${stats.longestStreak}`} />}
@@ -49,8 +49,8 @@ export function DashboardView({ data, greeting, mode = "local" }: { data: Dashbo
         {demo
           ? "Demo mode (development only). Remove ?demo=1 to see your own progress."
           : mode === "account"
-            ? "Synced to your account. Only workouts the server has accepted count toward these numbers."
-            : "Progress is saved in this browser only. Sign in to see your accepted workouts on any device."}
+            ? "Totals and activity come from workouts your account has had accepted by the server. Rewards are not enabled yet, so XP, missions, achievements and streaks are hidden."
+            : "Progress is saved in this browser only (Local Storage). Sign in to count Standard workouts toward your account."}
       </p>
     </div>
   );

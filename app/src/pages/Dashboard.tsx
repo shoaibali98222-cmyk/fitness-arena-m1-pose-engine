@@ -1,41 +1,53 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { DashboardSkeleton } from "../components/dashboard/DashboardSkeleton.tsx";
-import { DashboardView } from "../components/dashboard/DashboardView.tsx";
-import { Card } from "../components/ui/Card.tsx";
 import { useAuth } from "../auth/useAuth.ts";
 import { getSupabaseClient } from "../auth/supabaseClient.ts";
-import { DEMO_SCOPE, LOCAL_SCOPE, accountScope } from "../data/dashboardScope.ts";
+import { DashboardSkeleton } from "../components/dashboard/DashboardSkeleton.tsx";
+import { DashboardView } from "../components/dashboard/DashboardView.tsx";
+import { SyncNotice } from "../components/dashboard/SyncNotice.tsx";
+import { Card } from "../components/ui/Card.tsx";
 import { localRepository } from "../data/localRepository.ts";
 import { MockProgressRepository } from "../data/mockRepository.ts";
 import { SupabaseProgressRepository } from "../data/supabaseProgressRepository.ts";
 import { useDashboard } from "../data/useDashboard.ts";
+import { buildAccountDashboard, buildDashboard } from "../game.ts";
 import { greetingForHour } from "../lib/format.ts";
 
 /** DEMO ONLY: sample progress for design review. Exists only in development builds and only behind ?demo=1. */
 const demoRepository = new MockProgressRepository();
 
+/**
+ * The Dashboard has three data sources and never mixes them:
+ *  - signed in: the account's SERVER-ACCEPTED Standard workouts (Supabase), read-only, through the reward gate;
+ *  - signed out: this device's local Standard records, through the same gate;
+ *  - ?demo=1 in development: labelled sample data.
+ * Beta history is a separate store that no Dashboard path reads.
+ */
 export function Dashboard() {
   const [params] = useSearchParams();
-  const demo = import.meta.env.DEV && params.get("demo") === "1";
   const auth = useAuth();
-  const userId = auth.status === "signed-in" ? (auth.user?.id ?? null) : null;
-  const createdAt = auth.user?.created_at ?? null;
+  const demo = import.meta.env.DEV && params.get("demo") === "1";
+  const userId = auth.status === "signed-in" ? auth.user?.id ?? null : null;
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  // Signed-in users get their own accepted submissions from Supabase. Signed-out users keep the local experience.
   const accountRepo = useMemo(() => {
-    if (!userId) return null;
-    const clientState = getSupabaseClient();
-    return clientState.status === "ready" ? new SupabaseProgressRepository(clientState.client, userId, createdAt) : null;
-  }, [userId, createdAt]);
+    const client = getSupabaseClient();
+    if (!userId || client.status !== "ready") return null;
+    return new SupabaseProgressRepository(client.client, userId, auth.user?.created_at ?? null);
+    // Keyed by user id only: a token refresh must not rebuild the repository or reload the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
 
-  const awaitingSession = !demo && auth.status === "loading";
-  const repo = demo ? demoRepository : accountRepo ?? localRepository;
-  const scope = demo ? DEMO_SCOPE : userId && accountRepo ? accountScope(userId) : LOCAL_SCOPE;
-  const { state, retry } = useDashboard(repo, scope);
+  const source = demo ? "demo" : accountRepo && userId ? "account" : "local";
+  const repo = source === "demo" ? demoRepository : source === "account" && accountRepo ? accountRepo : localRepository;
+  const { state, retry } = useDashboard(repo, {
+    build: source === "demo" ? buildDashboard : buildAccountDashboard,
+    scope: source === "account" ? `u:${userId}` : source,
+    refreshKey,
+  });
 
-  if (awaitingSession) return <DashboardSkeleton />;
-
+  // While the session is being restored the account is unknown: show the skeleton rather than flashing local data.
+  if (!demo && auth.status === "loading") return <DashboardSkeleton />;
   if (state.status === "loading") return <DashboardSkeleton />;
 
   if (state.status === "error") {
@@ -56,6 +68,10 @@ export function Dashboard() {
     );
   }
 
-  const mode = demo ? "demo" : accountRepo ? "account" : "local";
-  return <DashboardView data={state.data} greeting={greetingForHour(new Date().getHours())} mode={mode} />;
+  return (
+    <>
+      {source === "account" && userId && <SyncNotice userId={userId} onConfirmed={setRefreshKey} />}
+      <DashboardView data={state.data} greeting={greetingForHour(new Date().getHours())} mode={source} />
+    </>
+  );
 }

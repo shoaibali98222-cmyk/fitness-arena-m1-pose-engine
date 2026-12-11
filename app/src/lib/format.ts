@@ -55,3 +55,10 @@ export function heroSummary(d: DashboardData): string {
   if (d.stats.streakAtRisk) return `Train today to keep your ${d.stats.currentStreak}-day streak.`;
   return `${d.missions.length} daily missions are waiting.`;
 }
+
+/** The status line for account mode. It never mentions XP, missions or streaks, which are locked for accounts. */
+export function heroSummaryAccount(d: DashboardData): string {
+  if (d.stats.totalWorkouts === 0) return "Start your first workout.";
+  if (d.stats.trainedToday) return `${formatNumber(d.stats.repsToday)} push-ups today`;
+  return `${formatNumber(d.stats.totalReps)} push-ups so far`;
+}

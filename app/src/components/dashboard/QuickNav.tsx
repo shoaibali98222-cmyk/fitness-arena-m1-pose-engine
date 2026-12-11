@@ -7,7 +7,7 @@ interface QuickLink { to: string; icon: UiIconName; label: string; hint: string 
 function quickLinks(d: DashboardData, rewardsLocked: boolean): QuickLink[] {
   return [
     { to: "/workout", icon: "workout", label: "Workout", hint: "Start a push-up session" },
-    { to: "/missions", icon: "missions", label: "Missions", hint: rewardsLocked ? "Not available for accounts yet" : `${d.missionsDone} of ${d.missions.length} done today` },
+    { to: "/missions", icon: "missions", label: "Missions", hint: rewardsLocked ? "Locked for now" : `${d.missionsDone} of ${d.missions.length} done today` },
     { to: "/rankings", icon: "rankings", label: "Rankings", hint: d.weeklyRank ? `#${d.weeklyRank.position} this week` : "See the leaderboard" },
     { to: "/multiplayer", icon: "multiplayer", label: "Multiplayer", hint: "Challenge someone 1v1" },
   ];

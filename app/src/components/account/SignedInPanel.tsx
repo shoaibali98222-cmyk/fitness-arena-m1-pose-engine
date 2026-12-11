@@ -74,7 +74,7 @@ export function SignedInPanel({
       {profileNote && <p className="mt-3 text-xs text-muted">{profileNote}</p>}
 
       <p className="mt-5 rounded-xl bg-raised px-4 py-3 text-sm text-muted">
-        Your accepted workouts load from your account and appear on the dashboard. New sessions are still saved on this device only, because sending workouts to your account is not connected to the workout screen yet.
+        Your accepted workouts load from your account. Push-ups you do while signed in are sent to it and count once the server accepts them. XP, missions and achievements are not connected to the workout screen yet, so they stay locked. Beta practice is saved on this device only.
       </p>
 
       {error && <div className="mt-4"><Banner tone="error">{error}</Banner></div>}

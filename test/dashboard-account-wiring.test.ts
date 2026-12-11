@@ -39,7 +39,7 @@ test("the remote repository filters by owner and by accepted status", () => {
 test("the Dashboard page keeps signed-out users on the local experience and scopes account data", () => {
   const page = code("app/src/pages/Dashboard.tsx");
   assert.match(page, /localRepository/);
-  assert.match(page, /accountScope\(userId\)/);
+  assert.match(page, /scope: source === "account" \? `u:\$\{userId\}` : source/);
   assert.match(page, /SupabaseProgressRepository/);
   assert.doesNotMatch(page, /localStorage|betaHistory|outbox/i);
 });

@@ -158,3 +158,11 @@ Requires Node >= 22.18 (runs TypeScript natively).
 M2 product frontend (React, self-hosted model, polished UI), after M3 real-data validation of counting accuracy and threshold tuning.
  
 Netlify environment configuration updated.
+
+## Account data and the Standard outbox (reconciled)
+
+**Dashboard data.** Signed in, the Dashboard reads the account's server-accepted workouts through `app/src/data/supabaseProgressRepository.ts` (read-only, owner and `accepted` filters, paginated) and `remoteProgress.ts`, then builds the view with `buildAccountDashboard` (`game/accountDashboard.ts`). That builder takes statistics from accepted records but derives XP, missions, achievements and streaks from `eligibleWorkouts(..., REWARD_GATE)`, so a closed gate (`acceptedRulesets: []`) withholds rewards even if a record carried XP. The view then hides gated elements (`dashboardModes.ts`, `locked`/`showXp` props). `buildDashboard` is unchanged and must not be fed real records directly. Loaded data is tied to its scope (`dashboardScope.ts`), so another account's data never shows during an account change.
+
+**Standard workout submission (B2).** `WorkoutLive` creates a Standard attempt for a signed-in user (owner and UUID fixed when the attempt starts) and submits it through `app/src/data/outbox/` (per-owner storage partitions, owner re-checked before every send, removal only after the server's status was read back). Tests: `test/outbox-isolation.test.ts` (scenarios A–E), `test/standard-submission.test.ts`.
+
+**Known duplication.** The repository contains two outbox libraries: `app/src/outbox/` (earlier, with `test/outbox-core|flush|concurrency.test.ts`, not used by any screen) and `app/src/data/outbox/` (used by the workout screen). They use different storage keys and must not both be wired. Keep one and retire the other deliberately, together with its tests.

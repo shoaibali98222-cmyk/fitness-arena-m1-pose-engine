@@ -1,40 +1,78 @@
-import { useEffect, useState } from "react";
-import { buildDashboard } from "../game.ts";
+
+import { useEffect, useSyncExternalStore } from "react";
+import {
+  buildDashboard,
+  type DashboardData,
+  type ProgressSnapshot,
+} from "../game.ts";
+import { ScopedResource } from "./scopedResource.ts";
+import type { DashboardState } from "./dashboardScope.ts";
+import { LOCAL_SCOPE } from "./dashboardScope.ts";
 import { localRepository } from "./localRepository.ts";
-import { LOCAL_SCOPE, reconcileEntry, stateForScope, type DashboardState, type ScopedEntry } from "./dashboardScope.ts";
 import type { ProgressRepository } from "./repository.ts";
+import { WorkoutLoadError } from "./supabaseProgressRepository.ts";
 
 export type { DashboardState } from "./dashboardScope.ts";
 
-/**
- * Loads progress from the repository for one scope and derives the dashboard view-model. A scope change
- * (account switch or sign-out) shows loading at once and releases the previous scope's data; a late result
- * from an earlier scope is discarded.
- */
+export interface DashboardOptions {
+  build?: (snapshot: ProgressSnapshot, now: Date) => DashboardData;
+  scope?: string;
+  refreshKey?: number;
+}
+
+const GENERIC_ERROR = "We could not load your dashboard.";
+const LOADING_STATE: DashboardState = { status: "loading" };
+
+// The Dashboard has one active resource. Its scope prevents one account's
+// data from appearing while another account is active.
+const resource = new ScopedResource<DashboardData>();
+
+async function loadDashboard(
+  repo: ProgressRepository,
+  build: (snapshot: ProgressSnapshot, now: Date) => DashboardData,
+): Promise<DashboardData> {
+  try {
+    const snapshot = await repo.load();
+    return build(snapshot, new Date());
+  } catch (err) {
+    if (err instanceof WorkoutLoadError) throw err;
+    throw new Error(GENERIC_ERROR);
+  }
+}
+
 export function useDashboard(
   repo: ProgressRepository = localRepository,
-  scope: string = LOCAL_SCOPE,
+  opts: DashboardOptions = {},
 ): { state: DashboardState; retry: () => void } {
-  const [entry, setEntry] = useState<ScopedEntry | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  const {
+    build = buildDashboard,
+    scope = LOCAL_SCOPE,
+    refreshKey = 0,
+  } = opts;
+
+  const state = useSyncExternalStore(resource.subscribe,
+    () => resource.read(scope),
+    () => LOADING_STATE,
+  );
 
   useEffect(() => {
-    let cancelled = false;
-    setEntry((prev) => reconcileEntry(prev, scope));
-    repo
-      .load()
-      .then((snapshot) => {
-        if (!cancelled) setEntry({ scope, state: { status: "ready", data: buildDashboard(snapshot, new Date()) } });
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setEntry({ scope, state: { status: "error", message: err instanceof Error ? err.message : "Could not load your data." } });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [repo, scope, attempt]);
+    void resource.load(
+      scope,
+      () => loadDashboard(repo, build),
+      { quiet: true },
+    );
 
-  return { state: stateForScope(entry, scope), retry: () => setAttempt((n) => n + 1) };
+    return () => resource.cancel();
+  }, [repo, build, scope, refreshKey]);
+
+  return {
+    state,
+    retry: () => {
+      void resource.load(
+        scope,
+        () => loadDashboard(repo, build),
+        { quiet: false },
+      );
+    },
+  };
 }

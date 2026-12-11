@@ -18,7 +18,7 @@ const MODES: readonly { value: Mode; label: string }[] = [
 
 /**
  * Account screen at /account. An account is optional: signed-out users keep the whole local app. Signing in
- * does not change workouts, missions, rankings or progression, which all stay on this device.
+ * does not change missions, rankings or progression, which stay on this device and stay locked. Standard workouts done while signed in are sent to the account.
  */
 export function Account() {
   const auth = useAuth();
@@ -48,7 +48,7 @@ export function Account() {
   const handleSignOut = async () => {
     const outcome = await auth.signOut();
     if (outcome.kind === "signed-out") {
-      setNotice({ on: "signed-out", text: "You are signed out. Your workouts stay on this device." });
+      setNotice({ on: "signed-out", text: "You are signed out. Workouts not yet sent stay on this device, and are sent when their account signs in again." });
       setPendingEmail(null);
       setMode("sign-in");
     }
@@ -121,7 +121,7 @@ export function Account() {
             )}
 
             <p className="text-xs text-muted">
-              An account creates your profile. Your workouts, missions and Beta practice stay on this device, and camera video never leaves it.
+              An account creates your profile. Signed in, your push-ups are counted as Standard workouts and sent to your account; signed out, they are Beta practice on this device, and camera video never leaves it.
             </p>
           </>
         )}

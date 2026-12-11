@@ -1,12 +1,16 @@
 import { Link } from "react-router-dom";
 import type { DashboardData } from "../../game.ts";
-import { firstName, formatNumber, heroSummary } from "../../lib/format.ts";
+import { firstName, formatNumber, heroSummary, heroSummaryAccount } from "../../lib/format.ts";
 import { Icon } from "../Icon.tsx";
 import { Avatar } from "../ui/Avatar.tsx";
 import { Chip } from "../ui/Chip.tsx";
 import { ProgressBar } from "../ui/ProgressBar.tsx";
 
 /** Welcome, level, streak, the primary action, and progress to the next level. */
+/**
+ * `showXp` false (account mode) hides the level chip, the level progress and any XP wording.
+ * `showStreak` false hides the streak chip. Both default to true, so local and demo dashboards are unchanged.
+ */
 export function HeroCard({ data, greeting, showXp = true, showStreak = true }: { data: DashboardData; greeting: string; showXp?: boolean; showStreak?: boolean }) {
   const { profile, level, stats } = data;
   return (
@@ -37,7 +41,7 @@ export function HeroCard({ data, greeting, showXp = true, showStreak = true }: {
             <Icon name="play" className="size-5" />
             Start workout
           </Link>
-          <p className="mt-2 text-xs text-muted">{heroSummary(data)}</p>
+          <p className="mt-2 text-xs text-muted">{showXp ? heroSummary(data) : heroSummaryAccount(data)}</p>
         </div>
       </div>
 

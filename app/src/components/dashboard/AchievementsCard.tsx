@@ -11,14 +11,14 @@ const SubHeading = ({ children }: { children: string }) => (
 );
 
 export function AchievementsCard({ achievements, today, locked = false }: { achievements: DashboardData["achievements"]; today: string; locked?: boolean }) {
-  const { recent, next, unlockedCount, total } = achievements;
   if (locked) {
     return (
-      <Card title="Achievements" subtitle="Not available yet">
-        <EmptyNote>Achievements are not available for accounts yet.</EmptyNote>
+      <Card title="Achievements" subtitle="Locked">
+        <EmptyNote>Achievements are locked for accounts until workouts are validated. Nothing here counts yet.</EmptyNote>
       </Card>
     );
   }
+  const { recent, next, unlockedCount, total } = achievements;
   return (
     <Card title="Achievements" subtitle={`${unlockedCount} of ${total} unlocked`}>
       <SubHeading>Recently earned</SubHeading>

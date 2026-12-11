@@ -3,9 +3,9 @@ import { Chip } from "../components/ui/Chip.tsx";
 import { ProgressBar } from "../components/ui/ProgressBar.tsx";
 import { MissionCard } from "../components/missions/MissionCard.tsx";
 import { MilestoneGrid } from "../components/missions/MilestoneGrid.tsx";
-import { useMissions } from "../data/useMissions.ts";
-import { missionsAccess } from "../data/missionsAccess.ts";
 import { useAuth } from "../auth/useAuth.ts";
+import { missionsAccess } from "../data/missionsAccess.ts";
+import { useMissions } from "../data/useMissions.ts";
 import { WEEKLY_CHALLENGES, type TieredMissionDef } from "../game.ts";
 import { Link } from "react-router-dom";
 
@@ -18,23 +18,14 @@ const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-
 export function Missions() {
   const auth = useAuth();
   const access = missionsAccess(auth.status);
-  const { state, lastSkip, skip } = useMissions();
-
-  // Signed-in accounts do not get local or Beta mission progress. Until account-aware progress exists, show a locked state.
+  // Signed-in accounts see a locked page: local and Beta progress is never shown for an account.
   if (access === "account-locked") {
     return (
-      <div className="space-y-6">
-        <header>
-          <p className="text-xs font-medium text-muted">Play</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">Missions</h1>
-        </header>
-        <Card title="Not available yet" subtitle="Missions are not available for accounts yet">
-          <EmptyNote>
-            Your account&apos;s mission progress is not connected yet, so this page shows nothing rather than local or Beta progress.
-          </EmptyNote>
-          <Link to="/" className="mt-4 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline">
-            Back to dashboard
-          </Link>
+      <div className="space-y-4">
+        <h1 className="text-2xl font-semibold tracking-tight">Missions</h1>
+        <Card title="Locked for accounts" subtitle="Rewards are not enabled yet">
+          <p className="text-sm text-muted">Account progress for these challenges is not available yet. XP, achievements and streaks stay locked until workouts are validated.</p>
+          <p className="mt-3 text-sm text-muted">Your accepted push-ups still count on the Dashboard.</p>
         </Card>
       </div>
     );
@@ -43,10 +34,15 @@ export function Missions() {
     return (
       <div className="space-y-4" aria-busy="true">
         <h1 className="text-2xl font-semibold tracking-tight">Missions</h1>
-        <EmptyNote>Loading your missions…</EmptyNote>
+        <EmptyNote>Checking your account…</EmptyNote>
       </div>
     );
   }
+  return <LocalMissions />;
+}
+
+function LocalMissions() {
+  const { state, lastSkip, skip } = useMissions();
 
   if (state.status === "loading") {
     return (

@@ -15,7 +15,7 @@ export interface ScopedEntry {
 
 export const LOCAL_SCOPE = "local";
 export const DEMO_SCOPE = "demo";
-export const accountScope = (userId: string): string => `account:${userId}`;
+export const accountScope = (userId: string): string => `u:${userId}`;
 
 /** What to show for the active scope. Anything stored for another scope reads as loading. */
 export function stateForScope(entry: ScopedEntry | null, scope: string): DashboardState {

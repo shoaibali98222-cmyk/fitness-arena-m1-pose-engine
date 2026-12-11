@@ -1,6 +1,6 @@
 import type { EngineEvent } from "./m1Bridge.ts";
 import { elapsedMs, createSession, transition } from "./sessionMachine.ts";
-import type { WorkoutSession } from "./sessionTypes.ts";
+import type { SessionMode, WorkoutSession } from "./sessionTypes.ts";
 import { evaluateForProgress, type ProgressEvaluation } from "./sessionValidation.ts";
 
 /**
@@ -27,9 +27,14 @@ export class WorkoutRun {
   private error: string | null = null;
   private summary: RunSummary | null = null;
 
-  constructor(id: string) {
-    this.session = createSession(id, "beta"); // Beta: never persisted, never awards XP
+  /** Beta is the default and the only mode for signed-out users. "standard" is chosen by the caller for a signed-in user. */
+  constructor(id: string, mode: SessionMode = "beta") {
+    this.session = createSession(id, mode);
   }
+
+  /** Clock value (the M1 clock) of the first start, once calibration completed. Null before that. */
+  get startedAtMs(): number | null { return this.session.startedAtMs; }
+  get mode(): SessionMode { return this.session.mode; }
 
   get phase(): RunPhase {
     switch (this.session.status) {

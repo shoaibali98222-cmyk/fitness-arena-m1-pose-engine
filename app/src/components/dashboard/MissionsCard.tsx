@@ -7,8 +7,8 @@ import { ProgressBar } from "../ui/ProgressBar.tsx";
 export function MissionsCard({ missions, done, locked = false }: { missions: MissionProgress[]; done: number; locked?: boolean }) {
   if (locked) {
     return (
-      <Card title="Daily missions" subtitle="Not available yet">
-        <EmptyNote>Missions are not available for accounts yet.</EmptyNote>
+      <Card title="Daily missions" subtitle="Locked">
+        <EmptyNote>Missions are locked for accounts until workouts are validated. Nothing here counts yet.</EmptyNote>
       </Card>
     );
   }
