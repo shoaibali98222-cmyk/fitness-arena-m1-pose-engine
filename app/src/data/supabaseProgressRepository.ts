@@ -4,6 +4,20 @@ import { acceptedWorkoutRecords, profileDisplayName } from "./remoteProgress.ts"
 import type { ProgressRepository } from "./repository.ts";
 
 export const SUBMISSION_PAGE_SIZE = 1000;
+/** Must match the columns that exist on public.workout_submissions (see the initial foundation migration). */
+export const SUBMISSION_COLUMNS = "id, user_id, reps, duration_seconds, started_at, status";
+
+/** Carries the PostgREST error code and HTTP status so the real failure is visible, not hidden behind a generic message. */
+export class WorkoutLoadError extends Error {
+  code: string;
+  status: number | null;
+  constructor(code: string, status: number | null) {
+    super(`Could not load your workouts (code ${code}, HTTP ${status ?? "unknown"}).`);
+    this.name = "WorkoutLoadError";
+    this.code = code;
+    this.status = status;
+  }
+}
 const MAX_PAGES = 200;
 
 /**
@@ -56,21 +70,26 @@ export class SupabaseProgressRepository implements ProgressRepository {
     try {
       for (let page = 0; page < MAX_PAGES; page++) {
         const from = page * SUBMISSION_PAGE_SIZE;
-        const { data, error } = await this.client
+        const { data, error, status } = await this.client
           .from("workout_submissions")
-          .select("id, user_id, reps, duration_seconds, started_at, status")
+          .select(SUBMISSION_COLUMNS)
           .eq("user_id", this.userId)
           .eq("status", "accepted")
           .order("started_at", { ascending: true })
           .order("id", { ascending: true })
           .range(from, from + SUBMISSION_PAGE_SIZE - 1);
-        if (error) throw new Error("Could not load your workouts.");
+        if (error) {
+          console.error("workout_submissions read failed", error.code ?? "unknown", status ?? "unknown", error.message ?? "");
+          throw new WorkoutLoadError(error.code ?? "unknown", status ?? null);
+        }
         const batch = Array.isArray(data) ? data : [];
         rows.push(...batch);
         if (batch.length < SUBMISSION_PAGE_SIZE) return acceptedWorkoutRecords(rows, this.userId);
       }
-    } catch {
-      throw new Error("Could not load your workouts.");
+    } catch (err) {
+      if (err instanceof WorkoutLoadError) throw err;
+      console.error("workout_submissions read threw", err);
+      throw new WorkoutLoadError("network", null);
     }
     throw new Error("Your workout history is too large to load here.");
   }

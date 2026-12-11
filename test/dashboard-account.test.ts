@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildDashboard } from "../app/src/game.ts";
 import { acceptedWorkoutRecords, profileDisplayName } from "../app/src/data/remoteProgress.ts";
-import { SupabaseProgressRepository, SUBMISSION_PAGE_SIZE } from "../app/src/data/supabaseProgressRepository.ts";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { SupabaseProgressRepository, SUBMISSION_COLUMNS, SUBMISSION_PAGE_SIZE, WorkoutLoadError } from "../app/src/data/supabaseProgressRepository.ts";
 import { DEMO_SCOPE, LOCAL_SCOPE, accountScope, reconcileEntry, stateForScope, type ScopedEntry } from "../app/src/data/dashboardScope.ts";
 
 const A = "11111111-1111-4111-8111-111111111111";
@@ -177,13 +179,50 @@ test("a profile error falls back to the generic name and still loads workouts", 
   assert.equal(snap.workouts.length, 1);
 });
 
-test("a workout error throws a generic message with no server detail", async () => {
+test("a workout error throws a message with the code but never the raw server text", async () => {
   const server = fakeServer({ workoutError: true, profiles: {} });
   await assert.rejects(() => snapshotFor(A, server), (err: Error) => {
-    assert.equal(err.message, "Could not load your workouts.");
+    assert.ok(err instanceof WorkoutLoadError);
+    assert.equal(err.message, "Could not load your workouts (code unknown, HTTP unknown).");
     assert.doesNotMatch(err.message, /relation|details/);
     return true;
   });
+});
+
+test("regression: a PostgREST error surfaces its code and status instead of being replaced by a generic message", async () => {
+  const errs: unknown[] = [];
+  const server = fakeServer({ profiles: {} });
+  const original = server.client.from;
+  server.client.from = (table: string) => {
+    if (table !== "workout_submissions") return original.call(server.client, table);
+    const failing = {
+      select() { return failing; }, eq() { return failing; }, order() { return failing; }, range() { return failing; },
+      then(resolve: (v: unknown) => unknown) { return Promise.resolve({ data: null, error: { code: "42703", message: "column x does not exist" }, status: 400 }).then(resolve); },
+    };
+    return failing as never;
+  };
+  const origError = console.error;
+  console.error = (...a: unknown[]) => { errs.push(a); };
+  try {
+    await assert.rejects(() => snapshotFor(A, server), (err: WorkoutLoadError) => {
+      assert.equal(err.code, "42703");
+      assert.equal(err.status, 400);
+      assert.match(err.message, /code 42703, HTTP 400/);
+      return true;
+    });
+  } finally {
+    console.error = origError;
+  }
+  assert.ok(errs.length >= 1, "the detailed error is logged for diagnosis");
+});
+
+test("regression: every column the repository selects exists on workout_submissions in the migrations", () => {
+  const sql = readFileSync(fileURLToPath(new URL("../supabase/migrations/20261207000100_initial_database_foundation.sql", import.meta.url)), "utf8");
+  const block = sql.slice(sql.indexOf("create table public.workout_submissions"));
+  const body = block.slice(0, block.indexOf(");"));
+  for (const col of SUBMISSION_COLUMNS.split(",").map((c) => c.trim())) {
+    assert.match(body, new RegExp(`^\\s+${col}\\s`, "m"), `column ${col} is missing from the schema`);
+  }
 });
 
 test("an account with no accepted rows loads an empty snapshot", async () => {
