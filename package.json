@@ -18,7 +18,9 @@
     "app:typecheck": "tsc -p app/tsconfig.json && tsc -p app/tsconfig.node.json",
     "app:build": "npm run build:lab && vite build --config app/vite.config.ts && node tools/verify-app-build.ts",
     "app:preview": "vite preview --config app/vite.config.ts",
-    "check:m2": "npm run check && npm run app:typecheck && npm run app:build"
+    "check:m2": "npm run check && npm run app:typecheck && npm run app:build",
+    "verify:staging": "node tools/staging-verify.ts print --project=plecvvlwqvduzvwzigym",
+    "verify:sql": "bash supabase/verification/local/run_local.sh"
   },
   "engines": {
     "node": ">=22.18.0"

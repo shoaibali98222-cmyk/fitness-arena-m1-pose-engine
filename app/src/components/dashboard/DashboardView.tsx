@@ -17,8 +17,8 @@ export function DashboardView({ data, greeting, mode = "local" }: { data: Dashbo
   const { stats } = data;
   const demo = mode === "demo";
   // Account mode shows only the agreed statistics. XP, missions, achievements and streaks stay locked.
-  const rewardsLocked = mode === "account";
-  const tiles = new Set(statTileKeys(mode));
+  const rewardsLocked = mode === "account" && data.rewardsEnabled !== true;
+  const tiles = new Set(statTileKeys(mode, data.rewardsEnabled === true));
   return (
     <div className="space-y-4">
       <h1 className="sr-only">Dashboard</h1>
@@ -27,7 +27,7 @@ export function DashboardView({ data, greeting, mode = "local" }: { data: Dashbo
           Demo data for design review. These numbers are not your progress.
         </p>
       )}
-      <HeroCard data={data} greeting={greeting} showXp={!rewardsLocked} showStreak={showsStreak(mode)} />
+      <HeroCard data={data} greeting={greeting} showXp={!rewardsLocked} showStreak={showsStreak(mode, data.rewardsEnabled === true)} />
 
       <section aria-label="Workout overview" className={`grid grid-cols-2 gap-3 ${tiles.size === 4 ? "md:grid-cols-4" : "md:grid-cols-2"}`}>
         {tiles.has("workouts") && <StatTile icon="workout" label="Workouts" value={formatNumber(stats.totalWorkouts)} hint={`${stats.activeDaysThisWeek} of 7 days active this week`} />}
@@ -48,6 +48,8 @@ export function DashboardView({ data, greeting, mode = "local" }: { data: Dashbo
       <p className="pt-2 text-xs text-muted">
         {demo
           ? "Demo mode (development only). Remove ?demo=1 to see your own progress."
+          : mode === "account" && data.rewardsEnabled
+            ? "Totals, XP, missions, achievements and streaks come from workouts your account has had accepted by the server. Days follow your account time zone."
           : mode === "account"
             ? "Totals and activity come from workouts your account has had accepted by the server. Rewards are not enabled yet, so XP, missions, achievements and streaks are hidden."
             : "Progress is saved in this browser only (Local Storage). Sign in to count Standard workouts toward your account."}

@@ -24,6 +24,20 @@ export function dayKeyOf(d: Date): DayKey {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/**
+ * The calendar day of an instant in a named IANA time zone (the account time zone policy of the rewards system).
+ * Throws RangeError for an unknown zone, so callers validate or catch.
+ */
+export function dayKeyInZone(d: Date, timeZone: string): DayKey {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+export function isValidTimeZone(tz: string): boolean {
+  try { dayKeyInZone(new Date(0), tz); return true; } catch { return false; }
+}
+
 export function addDays(k: DayKey, n: number): DayKey {
   return keyFromUtc(utcOf(k) + n * 86_400_000);
 }

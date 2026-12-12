@@ -8,7 +8,9 @@ export const STAT_TILE_KEYS_BY_MODE: Record<DashboardMode, readonly string[]> = 
   account: ["push-ups", "best-set"],
 };
 
-export const statTileKeys = (mode: DashboardMode): readonly string[] => STAT_TILE_KEYS_BY_MODE[mode];
+/** `rewardsEnabled` is true only when the server reports rewards on; an account then shows the full four tiles. */
+export const statTileKeys = (mode: DashboardMode, rewardsEnabled = false): readonly string[] =>
+  mode === "account" && rewardsEnabled ? STAT_TILE_KEYS_BY_MODE.local : STAT_TILE_KEYS_BY_MODE[mode];
 
 /** Streak is hidden in account mode, along with its tile and its hero chip. */
-export const showsStreak = (mode: DashboardMode): boolean => mode !== "account";
+export const showsStreak = (mode: DashboardMode, rewardsEnabled = false): boolean => mode !== "account" || rewardsEnabled;

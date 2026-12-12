@@ -70,10 +70,12 @@ test("signed-out (local) and demo dashboards keep all four tiles, level and miss
   }
 });
 
-test("Missions: signed-in accounts get the locked page and never local or Beta progress", () => {
+test("Missions: signed-in accounts wait for the server's reward state and never render local or Beta progress", () => {
+  // First paint: loading the account's persisted rewards. (Rewards off or unavailable resolves to the locked card.)
   const out = missions("signed-in");
-  assert.match(out, /Locked for accounts/);
-  assert.doesNotMatch(out, /Practice|Beta sessions|Getting started|Milestones|Loading your missions/);
+  assert.match(out, /aria-busy="true"/);
+  assert.match(out, /Loading your missions/);
+  assert.doesNotMatch(out, /Practice|Beta sessions|Getting started|Milestones/);
 });
 
 test("Missions: checking shows a busy state; signed-out keeps the existing local page", () => {

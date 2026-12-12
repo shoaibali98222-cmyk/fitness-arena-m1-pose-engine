@@ -6,6 +6,8 @@ import { MilestoneGrid } from "../components/missions/MilestoneGrid.tsx";
 import { useAuth } from "../auth/useAuth.ts";
 import { missionsAccess } from "../data/missionsAccess.ts";
 import { useMissions } from "../data/useMissions.ts";
+import { useAccountMissions } from "../data/useAccountMissions.ts";
+import type { MissionsView } from "../data/missionsView.ts";
 import { WEEKLY_CHALLENGES, type TieredMissionDef } from "../game.ts";
 import { Link } from "react-router-dom";
 
@@ -18,18 +20,8 @@ const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-
 export function Missions() {
   const auth = useAuth();
   const access = missionsAccess(auth.status);
-  // Signed-in accounts see a locked page: local and Beta progress is never shown for an account.
-  if (access === "account-locked") {
-    return (
-      <div className="space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Missions</h1>
-        <Card title="Locked for accounts" subtitle="Rewards are not enabled yet">
-          <p className="text-sm text-muted">Account progress for these challenges is not available yet. XP, achievements and streaks stay locked until workouts are validated.</p>
-          <p className="mt-3 text-sm text-muted">Your accepted push-ups still count on the Dashboard.</p>
-        </Card>
-      </div>
-    );
-  }
+  // Signed-in accounts see the SERVER's persisted progress, or the locked card when rewards are off/unavailable.
+  if (access === "account-locked") return <AccountMissions userId={auth.user?.id ?? null} />;
   if (access === "checking") {
     return (
       <div className="space-y-4" aria-busy="true">
@@ -39,6 +31,32 @@ export function Missions() {
     );
   }
   return <LocalMissions />;
+}
+
+function LockedForAccounts() {
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-semibold tracking-tight">Missions</h1>
+      <Card title="Locked for accounts" subtitle="Rewards are not enabled yet">
+        <p className="text-sm text-muted">Account progress for these challenges is not available yet. XP, achievements and streaks stay locked until workouts are validated.</p>
+        <p className="mt-3 text-sm text-muted">Your accepted push-ups still count on the Dashboard.</p>
+      </Card>
+    </div>
+  );
+}
+
+function AccountMissions({ userId }: { userId: string | null }) {
+  const state = useAccountMissions(userId);
+  if (state.status === "loading") {
+    return (
+      <div className="space-y-4" aria-busy="true">
+        <h1 className="text-2xl font-semibold tracking-tight">Missions</h1>
+        <EmptyNote>Loading your missions…</EmptyNote>
+      </div>
+    );
+  }
+  if (state.status === "locked") return <LockedForAccounts />;
+  return <MissionsBody v={state.view} account />;
 }
 
 function LocalMissions() {
@@ -60,10 +78,16 @@ function LocalMissions() {
     );
   }
 
-  const v = state.view;
+  return <MissionsBody v={state.view} lastSkip={lastSkip} skip={skip} />;
+}
+
+function MissionsBody({ v, account = false, lastSkip = null, skip }: {
+  v: MissionsView; account?: boolean;
+  lastSkip?: ReturnType<typeof useMissions>["lastSkip"]; skip?: ReturnType<typeof useMissions>["skip"];
+}) {
   const onSkip = (row: { id: string; periodKey: string }) => {
     const def = WEEKLY_CHALLENGES.find((w) => w.id === row.id) as TieredMissionDef | undefined;
-    if (def) skip(def);
+    if (def && skip) skip(def);
   };
 
   return (
@@ -108,17 +132,17 @@ function LocalMissions() {
       <section aria-labelledby="sec-week" className="space-y-3">
         <div className="flex items-baseline justify-between gap-3">
           <h2 id="sec-week" className="text-base font-semibold tracking-tight">This week</h2>
-          <p className="text-xs text-muted">Optional: you can skip these</p>
+          <p className="text-xs text-muted">{account ? "Optional" : "Optional: you can skip these"}</p>
         </div>
         {lastSkip && !lastSkip.ok && (
           <p role="status" className="rounded-xl bg-energy/10 px-4 py-3 text-sm text-energy">That mission could not be skipped ({lastSkip.reason}). Nothing changed.</p>
         )}
         <ul className="grid gap-3 md:grid-cols-3">
-          {v.weekly.map((r) => <MissionCard key={r.id} row={r} rewardsOpen={v.rewardsOpen} onSkip={onSkip} />)}
+          {v.weekly.map((r) => <MissionCard key={r.id} row={r} rewardsOpen={v.rewardsOpen} onSkip={account ? undefined : onSkip} />)}
         </ul>
       </section>
 
-      <section aria-labelledby="sec-practice" className="space-y-3">
+      {!account && <section aria-labelledby="sec-practice" className="space-y-3">
         <h2 id="sec-practice" className="text-base font-semibold tracking-tight">Practice</h2>
         <Card>
           <p className="text-sm text-muted">
@@ -131,7 +155,7 @@ function LocalMissions() {
             <div className="rounded-xl bg-raised px-3 py-2.5"><dt className="text-xs text-muted">Practice days in a row</dt><dd className="text-lg font-semibold tabular-nums">{v.practice.practiceStreak}</dd></div>
           </dl>
         </Card>
-      </section>
+      </section>}
 
       <section aria-labelledby="sec-milestones" className="space-y-3">
         <h2 id="sec-milestones" className="text-base font-semibold tracking-tight">Milestones</h2>

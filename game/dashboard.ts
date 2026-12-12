@@ -24,13 +24,15 @@ export interface DashboardData {
   };
   recent: RecentWorkout[];
   weeklyRank: ProgressSnapshot["weeklyRank"];
+  /** Account dashboards only: true when the server reports that rewards are switched on. Absent elsewhere. */
+  rewardsEnabled?: boolean;
 }
 
 const RECENT_WORKOUTS = 4, RECENT_ACHIEVEMENTS = 3, NEXT_MILESTONES = 2;
 
 /** Pure view-model for the dashboard: the same inputs always give the same output. */
-export function buildDashboard(s: ProgressSnapshot, now: Date): DashboardData {
-  const today = dayKeyOf(now);
+export function buildDashboard(s: ProgressSnapshot, now: Date, todayOverride?: DayKey): DashboardData {
+  const today = todayOverride ?? dayKeyOf(now);
   const history = s.workouts.filter((w) => w.dayKey <= today);
 
   const totalXp = history.reduce((a, w) => a + w.xpEarned, 0) + Math.max(0, s.bonusXp);

@@ -9,3 +9,6 @@ app/public/lab/
 .env.*
 .env.*.local
 !.env.example
+
+# Supabase CLI link state (project ref, pooler host). Machine-local; it must never be committed.
+supabase/.temp/

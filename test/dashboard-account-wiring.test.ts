@@ -81,10 +81,10 @@ test("the signed-in panel no longer claims cloud sync is unavailable, and states
 
 test("the account dashboard view gates the workout count and streak through the shared mode rules", () => {
   const view = code("app/src/components/dashboard/DashboardView.tsx");
-  assert.match(view, /statTileKeys\(mode\)/);
+  assert.match(view, /statTileKeys\(mode, data\.rewardsEnabled === true\)/);
   assert.match(view, /tiles\.has\("workouts"\) &&/);
   assert.match(view, /tiles\.has\("streak"\) &&/);
-  assert.match(view, /showStreak=\{showsStreak\(mode\)\}/);
+  assert.match(view, /showStreak=\{showsStreak\(mode, data\.rewardsEnabled === true\)\}/);
 });
 
 test("the missions page never renders local or Beta progress for signed-in accounts", () => {
@@ -93,8 +93,9 @@ test("the missions page never renders local or Beta progress for signed-in accou
   const hookIdx = page.indexOf("useMissions()");
   assert.ok(lockIdx > -1 && hookIdx > -1);
   assert.match(page, /missionsAccess\(auth\.status\)/);
-  // The locked branch returns before any mission state is read.
-  const lockedBlock = page.slice(lockIdx, page.indexOf("if (access === \"checking\")"));
-  assert.doesNotMatch(lockedBlock, /state\.|view|v\.|missions/);
+  // The account branch returns before the LOCAL mission state is read, and uses only the server-backed hook.
+  const accountBlock = page.slice(lockIdx, page.indexOf("if (access === \"checking\")"));
+  assert.match(accountBlock, /<AccountMissions /);
+  assert.doesNotMatch(accountBlock, /useMissions|state\.|buildMissionsView/);
   assert.match(page, /if \(state\.status === "loading"\)/);
 });

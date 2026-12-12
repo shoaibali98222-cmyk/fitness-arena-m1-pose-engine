@@ -1,6 +1,6 @@
 // Pure mapping from server rows to the progress model. Only rows the server marks accepted count, and only
 // rows that belong to the requested owner. Malformed or duplicate rows are dropped, never shown.
-import { dayKeyOf, type WorkoutRecord } from "../game.ts";
+import { dayKeyInZone, dayKeyOf, type WorkoutRecord } from "../game.ts";
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const isInt = (v: unknown, min: number, max: number): v is number =>
@@ -14,7 +14,11 @@ export const ACCEPTED_STATUS = "accepted";
  * accepted workouts never grant XP, levels, missions or achievements. Only totals, personal best, weekly and
  * recent activity come from these rows.
  */
-export function acceptedWorkoutRecords(rows: readonly unknown[], ownerId: string): WorkoutRecord[] {
+export function acceptedWorkoutRecords(rows: readonly unknown[], ownerId: string, timeZone?: string | null): WorkoutRecord[] {
+  const dayOf = (d: Date): string => {
+    if (timeZone) { try { return dayKeyInZone(d, timeZone); } catch { /* unknown zone: fall back to the browser day */ } }
+    return dayKeyOf(d);
+  };
   const out: WorkoutRecord[] = [];
   const seen = new Set<string>();
   for (const row of rows) {
@@ -30,7 +34,7 @@ export function acceptedWorkoutRecords(rows: readonly unknown[], ownerId: string
     seen.add(row.id);
     out.push({
       id: row.id,
-      dayKey: dayKeyOf(started),
+      dayKey: dayOf(started),
       startedAt: started.toISOString(),
       exercise: "pushups",
       reps: row.reps,

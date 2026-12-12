@@ -1,0 +1,72 @@
+name: Rewards SQL verification
+
+# Runs the real PostgreSQL behaviour suite for the Standard rewards system on a THROWAWAY PostgreSQL cluster that
+# lives only inside the runner. It uses NO Supabase project, NO secrets, NO network access to any database, and
+# never enables anything anywhere else. It does not use the Supabase CLI.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rewards-sql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sql-behaviour:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash   # bash with -eo pipefail
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+          cache: npm
+
+      - name: Ensure PostgreSQL server binaries (initdb, pg_ctl, psql)
+        run: |
+          if ! ls /usr/lib/postgresql/*/bin/initdb >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends postgresql
+          fi
+          ls -d /usr/lib/postgresql/*/bin
+          "$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)/postgres" --version
+
+      - run: npm ci
+
+      - name: Run every SQL verifier and the concurrency checks on a throwaway cluster
+        run: bash supabase/verification/local/run_local.sh | tee sql-verify.log
+
+      - name: Full check (typecheck, all tests, builds). The 19 SQL tests and 3 concurrency tests must RUN, not skip.
+        run: |
+          npm run check:m2 2>&1 | tee check.log
+          grep -E '^# (tests|pass|fail|skipped) ' check.log
+          grep -qE '^# fail 0$' check.log
+          grep -qE '^# skipped 0$' check.log
+          # Prove the database tests themselves RAN: the 19 original SQL tests plus the 3 concurrency tests
+          # (22 in total) must each appear as "ok" and none may carry "# SKIP".
+          sql_lines="$(grep -E '^ok [0-9]+ - (the SQL verifier ran cleanly end to end|database: )' check.log || true)"
+          sql_total="$(printf '%s\n' "$sql_lines" | grep -c . || true)"
+          sql_skipped="$(printf '%s\n' "$sql_lines" | grep -c '# SKIP' || true)"
+          echo "SQL behaviour tests executed: $sql_total (skipped: $sql_skipped)"
+          [ "$sql_total" -ge 22 ]
+          [ "$sql_skipped" -eq 0 ]
+          [ "$(printf '%s\n' "$sql_lines" | grep -c 'database: concurrent' || true)" -ge 3 ]
+
+      - name: Upload verifier output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sql-verification-output
+          path: |
+            sql-verify.log
+            check.log
+          if-no-files-found: ignore

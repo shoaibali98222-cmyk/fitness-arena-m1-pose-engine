@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dayKeyOf, type ProgressSnapshot } from "../game.ts";
 import { acceptedWorkoutRecords, profileDisplayName } from "./remoteProgress.ts";
+import { fetchServerRewards } from "./rewardsData.ts";
 import type { ProgressRepository } from "./repository.ts";
 
 export const SUBMISSION_PAGE_SIZE = 1000;
@@ -37,7 +38,10 @@ export class SupabaseProgressRepository implements ProgressRepository {
   }
 
   async load(): Promise<ProgressSnapshot> {
-    const [displayName, workouts] = await Promise.all([this.loadDisplayName(), this.loadAcceptedWorkouts()]);
+    // Reward state is best-effort and never throws: undefined means rewards stay locked and nothing else changes.
+    const [displayName, rewards] = await Promise.all([this.loadDisplayName(), fetchServerRewards(this.client, this.userId)]);
+    // With server rewards on, workout days follow the ACCOUNT time zone so statistics and rewards agree on "a day".
+    const workouts = await this.loadAcceptedWorkouts(rewards?.timezone ?? null);
     const created = this.createdAt ? new Date(this.createdAt) : null;
     return {
       profile: {
@@ -49,6 +53,7 @@ export class SupabaseProgressRepository implements ProgressRepository {
       workouts,
       bonusXp: 0,
       weeklyRank: null,
+      ...(rewards ? { rewards } : {}),
     };
   }
 
@@ -65,7 +70,7 @@ export class SupabaseProgressRepository implements ProgressRepository {
     }
   }
 
-  private async loadAcceptedWorkouts() {
+  private async loadAcceptedWorkouts(timeZone: string | null) {
     const rows: unknown[] = [];
     try {
       for (let page = 0; page < MAX_PAGES; page++) {
@@ -84,7 +89,7 @@ export class SupabaseProgressRepository implements ProgressRepository {
         }
         const batch = Array.isArray(data) ? data : [];
         rows.push(...batch);
-        if (batch.length < SUBMISSION_PAGE_SIZE) return acceptedWorkoutRecords(rows, this.userId);
+        if (batch.length < SUBMISSION_PAGE_SIZE) return acceptedWorkoutRecords(rows, this.userId, timeZone);
       }
     } catch (err) {
       if (err instanceof WorkoutLoadError) throw err;

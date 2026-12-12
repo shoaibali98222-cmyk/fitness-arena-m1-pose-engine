@@ -33,4 +33,9 @@ export interface ProgressSnapshot {
   bonusXp: number;
   /** Weekly leaderboard position; null if not ranked. */
   weeklyRank: { position: number; total: number } | null;
+  /**
+   * Account snapshots only: reward state READ from the server (never computed or submitted by the client).
+   * Absent when the server has rewards switched off or unavailable, which keeps every reward locked.
+   */
+  rewards?: import("./serverRewards.ts").ServerRewards;
 }
