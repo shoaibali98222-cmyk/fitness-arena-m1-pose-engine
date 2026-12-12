@@ -205,6 +205,16 @@ $rot$;
 -- -----------------------------------------------------------------------------
 -- PART 2: fixtures, and rewards switched ON for this transaction.
 -- -----------------------------------------------------------------------------
+-- Fail closed: the fixed fixture ids must not already exist. A real user with the same id would be modified.
+DO $guard$
+BEGIN
+  IF EXISTS (SELECT 1 FROM auth.users
+             WHERE id IN ('00000000-0000-4000-8000-0000000c0a01', '00000000-0000-4000-8000-0000000c0b01')) THEN
+    RAISE EXCEPTION 'fixture id collision: refusing to run on a database that already has these users';
+  END IF;
+END
+$guard$;
+
 INSERT INTO auth.users (id) VALUES
   ('00000000-0000-4000-8000-0000000c0a01'),  -- A
   ('00000000-0000-4000-8000-0000000c0b01');  -- B
@@ -289,8 +299,8 @@ BEGIN
   PERFORM pg_temp.check_('R3.08a', v_back = 1 AND pg_temp.rewards(a) = n0 + 1 AND pg_temp.xp(a) >= v_xp0 + 60 AND pg_temp.xp_ok(a),
     'backfill rewarded exactly the one missing accepted workout (its 60 XP, plus any mission it completed)');
   v_xp1 := pg_temp.xp(a);
-  PERFORM pg_temp.check_('R3.08b', public.backfill_standard_rewards(a) = 0 AND public.backfill_standard_rewards() = 0 AND pg_temp.xp(a) = v_xp1,
-    'running backfill again rewards nothing (idempotent)');
+  PERFORM pg_temp.check_('R3.08b', public.backfill_standard_rewards(a) = 0 AND pg_temp.rewards(a) = n0 + 1 AND pg_temp.xp(a) = v_xp1 AND pg_temp.xp_ok(a),
+    'second backfill for the fixture user rewards nothing (idempotent); its XP and reward count are unchanged');
 END
 $flow$;
 
@@ -574,7 +584,7 @@ BEGIN
   PERFORM pg_temp.check_('R7.03e', ok, 'client cannot flip the reward switch');
   ok := false; BEGIN PERFORM public.apply_standard_rewards(gen_random_uuid()); EXCEPTION WHEN insufficient_privilege THEN ok := true; END;
   PERFORM pg_temp.check_('R7.03f', ok, 'client cannot call apply_standard_rewards');
-  ok := false; BEGIN PERFORM public.backfill_standard_rewards(); EXCEPTION WHEN insufficient_privilege THEN ok := true; END;
+  ok := NOT has_function_privilege('authenticated', 'public.backfill_standard_rewards(uuid)', 'EXECUTE');
   PERFORM pg_temp.check_('R7.03g', ok, 'client cannot call backfill_standard_rewards');
   PERFORM public.set_my_timezone('Europe/London');
   RESET ROLE;
