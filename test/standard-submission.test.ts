@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { WorkoutRun } from "../app/src/workout/workoutRun.ts";
 import { wallTimesFor } from "../app/src/workout/wallTimes.ts";
 import { isUuid, newSessionUuid } from "../app/src/data/outbox/ids.ts";
-import { describeStandard, rejectionText } from "../app/src/data/outbox/standardView.ts";
+import { describeStandard, rejectionText, standardRewardsText } from "../app/src/data/outbox/standardView.ts";
 import { toOutboxEntry } from "../app/src/data/outbox/standardSubmit.ts";
 import { createSupabaseSubmissionApi } from "../app/src/data/outbox/supabaseSubmissionApi.ts";
 import { classifySubmissionError } from "../app/src/data/outbox/submissionErrors.ts";
@@ -241,4 +241,41 @@ test("the app shell runs the outbox only for the signed-in user", () => {
   assert.match(shell, /useOutboxSyncRunner\(auth\.status === "signed-in" \? auth\.user\?\.id \?\? null : null\)/);
   const hook = code("app/src/data/outbox/useOutboxSync.ts");
   assert.match(hook, /if \(!userId\) \{ sync\.stop\(\); return; \}/);
+});
+
+// ------------------------------------------------------------------ completion copy follows the server result
+
+test("accepted Standard: says the server rules apply rewards, never that this screen granted them", () => {
+  const t = standardRewardsText({ kind: "accepted", persisted: true });
+  assert.match(t, /Accepted by the server/);
+  assert.match(t, /applied by the server's reward rules/);
+  assert.doesNotMatch(t, /\bawarded\b|you earned|granted you|\+\d/i);
+  assert.equal(standardRewardsText({ kind: "accepted", persisted: false }), t, "persistence does not change the reward sentence");
+});
+
+test("rejected Standard: nothing granted for this workout, and no claim that Standard cannot earn rewards", () => {
+  const t = standardRewardsText({ kind: "rejected", reason: "duration_too_short", persisted: true });
+  assert.equal(t, "No XP, missions or achievements are granted for this workout.");
+  assert.doesNotMatch(t, /Standard sessions|do not award|yet/i);
+});
+
+test("pending Standard (still checking): described as waiting for the server, granting nothing", () => {
+  assert.equal(standardRewardsText("submitting"), "No XP, missions or achievements are granted until the server accepts this workout.");
+});
+
+test("queued, blocked and unsaved outcomes all grant nothing", () => {
+  for (const o of [
+    { kind: "queued", why: "signed_out" }, { kind: "queued", why: "retry_later" }, { kind: "queued", why: "blocked" },
+    { kind: "not_saved", reason: "storage_full" },
+  ] as const) {
+    assert.equal(standardRewardsText(o), "No XP, missions or achievements are granted for this workout.", JSON.stringify(o));
+  }
+  assert.equal(standardRewardsText(null), "Nothing was sent to the server, so no XP, missions or achievements are granted for this workout.");
+});
+
+test("the summary reads the reward sentence from the server outcome, not a static constant", () => {
+  const src = code("app/src/components/workout/WorkoutSummary.tsx");
+  assert.match(src, /standardRewardsText\(standard\)/);
+  assert.doesNotMatch(src, /STANDARD_NO_REWARDS/);
+  assert.doesNotMatch(read("app/src/data/outbox/standardView.ts"), /do not award XP, missions or achievements yet/);
 });

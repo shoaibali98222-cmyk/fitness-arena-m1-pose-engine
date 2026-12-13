@@ -4,7 +4,7 @@ import { formatElapsed } from "../../workout/activeTimer.ts";
 import { Card } from "../ui/Card.tsx";
 import { Chip } from "../ui/Chip.tsx";
 import { HISTORY_PATH, describeSave, type SaveOutcome } from "../../workout/betaHistory.ts";
-import { STANDARD_NO_REWARDS, describeStandard, type StandardUi } from "../../data/outbox/standardView.ts";
+import { describeStandard, standardRewardsText, type StandardUi } from "../../data/outbox/standardView.ts";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
@@ -44,7 +44,7 @@ export function WorkoutSummary({
           {summary.reps === 0
             ? "No valid push-ups were counted, so there is nothing to record."
             : isStandard
-              ? STANDARD_NO_REWARDS
+              ? standardRewardsText(standard)
               : "Beta sessions do not award XP, unlock achievements or change your Dashboard."}
         </p>
         {std && (

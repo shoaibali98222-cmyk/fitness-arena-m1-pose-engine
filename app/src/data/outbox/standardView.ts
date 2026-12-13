@@ -52,4 +52,14 @@ export function describeStandard(ui: StandardUi | null): StandardNote | null {
   }
 }
 
-export const STANDARD_NO_REWARDS = "Standard sessions do not award XP, missions or achievements yet.";
+/**
+ * The reward sentence for a Standard workout, derived only from the server outcome. PURE.
+ * Accepted: the server's reward rules apply, so the text never says this screen granted anything.
+ * Anything else: nothing is granted for this workout, and a workout still being checked is said to be pending.
+ */
+export function standardRewardsText(ui: StandardUi | null): string {
+  if (ui === null) return "Nothing was sent to the server, so no XP, missions or achievements are granted for this workout.";
+  if (ui === "submitting") return "No XP, missions or achievements are granted until the server accepts this workout.";
+  if (ui.kind === "accepted") return "Accepted by the server. Any XP, missions or achievements from it are applied by the server's reward rules.";
+  return "No XP, missions or achievements are granted for this workout.";
+}
