@@ -41,7 +41,7 @@ done
 
 # The exit status of each verifier is captured directly (never through a pipeline), because with `set -o pipefail`
 # a trailing `|| true` would overwrite PIPESTATUS and make a failing verifier look like a pass.
-for v in workout_submission_validation_verify standard_rewards_verify; do
+for v in workout_submission_validation_verify standard_rewards_verify multiplayer_quick_play_verify; do
   echo "== $v"
   rc=0
   # psql prints RAISE NOTICE lines on stderr. A non-zero exit (any FAIL / ERROR) fails the run.
@@ -67,4 +67,15 @@ for mode in committed repeatable; do
     exit 1
   fi
 done
+# Multiplayer M1 concurrency checks (committed connections, same local-only guard).
+echo "== multiplayer_race_verify"
+rc=0
+"${RUN[@]}" env PATH="$BIN:$PATH" DATABASE_URL="postgresql:///fa?host=$SOCK&user=postgres" \
+  bash "$ROOT/supabase/verification/concurrency/multiplayer_race_verify.sh" > "$TMP/mp_race.out" 2>&1 || rc=$?
+{ grep -E "^PASS|^FAIL|REFUSED|^WARNING|^ALL" "$TMP/mp_race.out" || true; }
+if [ "$rc" != 0 ]; then
+  echo "FAILED: multiplayer_race_verify (exit $rc). Last lines of output:" >&2
+  tail -n 25 "$TMP/mp_race.out" >&2
+  exit 1
+fi
 echo "ALL LOCAL VERIFIERS PASSED"
