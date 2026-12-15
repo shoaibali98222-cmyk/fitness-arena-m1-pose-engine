@@ -9,7 +9,7 @@ interface Props {
   busy: boolean;
 }
 
-const button = "rounded-lg px-5 py-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+const button = "rounded-xl px-5 py-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
 
 function headlineOf(match: MatchView): { title: string; note: string | null } {
   const r = match.result;
@@ -46,14 +46,14 @@ export function ResultPanel({ match, onPlayAgain, onBack, busy }: Props) {
 
   return (
     <section aria-label="Match result" className="space-y-6">
-      <div className="rounded-2xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-6 text-center" data-testid="result-headline">
+      <div className="rounded-xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-6 text-center" data-testid="result-headline">
         <TestModeBadge />
         <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-[var(--mp-muted)]">Casual match · not ranked · client-reported counts</p>
         <h2 className={`mt-2 text-3xl font-bold ${tone}`}>{title}</h2>
         {note && <p className="mt-2 text-sm text-[var(--mp-muted)]">{note}</p>}
       </div>
 
-      <div className="rounded-2xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-6">
+      <div className="rounded-xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-6">
         <SharedScoreBar
           opponentName={match.opponentName}
           youReps={youReps}
@@ -64,7 +64,7 @@ export function ResultPanel({ match, onPlayAgain, onBack, busy }: Props) {
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-        <button type="button" className={`${button} bg-[var(--mp-accent)] text-[var(--mp-accent-ink)] hover:bg-[var(--mp-accent-hover)] w-full sm:w-auto`} onClick={onPlayAgain} disabled={busy}>
+        <button type="button" className={`${button} bg-[var(--mp-accent)] text-[var(--mp-accent-ink)] hover:opacity-90 w-full sm:w-auto`} onClick={onPlayAgain} disabled={busy}>
           Play again
         </button>
         <button type="button" className={`${button} border border-[var(--mp-line)] bg-[var(--mp-surface)] text-[var(--mp-ink)] hover:bg-[var(--mp-raised)] w-full sm:w-auto`} onClick={onBack}>

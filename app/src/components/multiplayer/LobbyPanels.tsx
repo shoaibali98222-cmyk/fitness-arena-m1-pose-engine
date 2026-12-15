@@ -1,8 +1,8 @@
 import type { HistoryItem, Outcome } from "../../multiplayer/protocol.ts";
 import type { Banner } from "../../multiplayer/reducer.ts";
 
-const button = "rounded-lg px-6 py-3 text-base font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
-const primary = `${button} bg-[var(--mp-accent)] text-[var(--mp-accent-ink)] hover:bg-[var(--mp-accent-hover)]`;
+const button = "rounded-xl px-6 py-3 text-base font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+const primary = `${button} bg-[var(--mp-accent)] text-[var(--mp-accent-ink)] hover:opacity-90`;
 const secondary = `${button} border border-[var(--mp-line)] bg-[var(--mp-surface)] text-[var(--mp-ink)] hover:bg-[var(--mp-raised)]`;
 
 const OUTCOME_LABEL: Record<Outcome, string> = {
@@ -16,7 +16,7 @@ const OUTCOME_LABEL: Record<Outcome, string> = {
 export function LobbyPanel({ onStart, busy }: { onStart: () => void; busy: boolean }) {
   return (
     <section aria-label="Quick Play" className="space-y-6">
-      <div className="rounded-2xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-6 sm:p-8">
+      <div className="rounded-xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-6 sm:p-8">
         <p className="text-xs font-semibold uppercase tracking-wide text-[var(--mp-muted)]">Multiplayer</p>
         <h2 className="mt-2 text-2xl font-bold">Quick Play</h2>
         <p className="mt-2 max-w-prose text-sm text-[var(--mp-muted)]">
@@ -35,7 +35,7 @@ export function LobbyPanel({ onStart, busy }: { onStart: () => void; busy: boole
 
 export function SearchingPanel({ secondsLeft, onCancel, busy }: { secondsLeft: number | null; onCancel: () => void; busy: boolean }) {
   return (
-    <section aria-label="Searching for an opponent" className="rounded-2xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-6 text-center">
+    <section aria-label="Searching for an opponent" className="rounded-xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-6 text-center">
       <p className="text-xs font-semibold uppercase tracking-wide text-[var(--mp-muted)]">Quick Play</p>
       <h2 className="mt-2 text-xl font-semibold">Waiting for an opponent…</h2>
       <p className="mt-1 text-sm text-[var(--mp-muted)]">
@@ -50,7 +50,7 @@ export function SearchingPanel({ secondsLeft, onCancel, busy }: { secondsLeft: n
 
 export function NoOpponentPanel({ onRetry, busy }: { onRetry: () => void; busy: boolean }) {
   return (
-    <section aria-label="No opponent found" className="rounded-2xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-6 text-center">
+    <section aria-label="No opponent found" className="rounded-xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-6 text-center">
       <h2 className="text-xl font-semibold">No opponent found</h2>
       <p className="mt-1 text-sm text-[var(--mp-muted)]">No one joined the queue within 60 seconds. Try again when another player is searching.</p>
       <div className="mt-6">
@@ -62,7 +62,7 @@ export function NoOpponentPanel({ onRetry, busy }: { onRetry: () => void; busy: 
 
 export function HistoryList({ items, error }: { items: HistoryItem[] | null; error: string | null }) {
   return (
-    <section aria-label="Match history" className="rounded-2xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-5">
+    <section aria-label="Match history" className="rounded-xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-5">
       <h3 className="text-sm font-semibold">Recent matches</h3>
       {error && <p role="alert" className="mt-2 text-sm text-[var(--mp-danger)]">{error}</p>}
       {!error && items === null && <p aria-busy="true" className="mt-2 text-sm text-[var(--mp-muted)]">Loading…</p>}
@@ -85,10 +85,10 @@ export function HistoryList({ items, error }: { items: HistoryItem[] | null; err
 export function StatusBanner({ banner }: { banner: Banner }) {
   if (!banner) return null;
   if (banner.kind === "reconnecting") {
-    return <div role="status" className="rounded-lg border border-[var(--mp-warning)] bg-[var(--mp-surface)] px-4 py-3 text-sm text-[var(--mp-warning)]">Reconnecting… your match is still saved. We will retry automatically.</div>;
+    return <div role="status" className="rounded-xl border border-[var(--mp-warning)] bg-[var(--mp-surface)] px-4 py-3 text-sm text-[var(--mp-warning)]">Reconnecting… your match is still saved. We will retry automatically.</div>;
   }
   if (banner.kind === "rate_limited") {
-    return <div role="status" className="rounded-lg border border-[var(--mp-warning)] bg-[var(--mp-surface)] px-4 py-3 text-sm text-[var(--mp-warning)]">Too many requests. Try again in {banner.seconds} s.</div>;
+    return <div role="status" className="rounded-xl border border-[var(--mp-warning)] bg-[var(--mp-surface)] px-4 py-3 text-sm text-[var(--mp-warning)]">Too many requests. Try again in {banner.seconds} s.</div>;
   }
-  return <div role="alert" className="rounded-lg border border-[var(--mp-danger)] bg-[var(--mp-surface)] px-4 py-3 text-sm text-[var(--mp-danger)]">{banner.message}</div>;
+  return <div role="alert" className="rounded-xl border border-[var(--mp-danger)] bg-[var(--mp-surface)] px-4 py-3 text-sm text-[var(--mp-danger)]">{banner.message}</div>;
 }

@@ -22,7 +22,7 @@ export function Multiplayer() {
   }, [auth.status]);
 
   return (
-    <div className="mp-theme -mx-4 rounded-2xl px-4 py-6 sm:-mx-0 sm:px-6">
+    <div className="mp-theme">
       <header className="mb-6">
         <p className="text-xs font-semibold uppercase tracking-wide text-[var(--mp-muted)]">Play</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">Multiplayer</h1>
@@ -42,10 +42,10 @@ export function Multiplayer() {
 
 function SignedOutNotice() {
   return (
-    <section className="rounded-2xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-6 text-[var(--mp-ink)]">
+    <section className="rounded-xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-6 text-[var(--mp-ink)]">
       <h2 className="text-lg font-semibold">Sign in to play</h2>
       <p className="mt-2 text-sm text-[var(--mp-muted)]">Multiplayer matches are linked to your account, so you need to be signed in.</p>
-      <Link to={ACCOUNT_PATH} className="mt-4 inline-block rounded-lg bg-[var(--mp-accent)] px-5 py-3 text-sm font-semibold text-[var(--mp-accent-ink)]">
+      <Link to={ACCOUNT_PATH} className="mt-4 inline-block rounded-xl bg-[var(--mp-accent)] px-5 py-3 text-sm font-semibold text-[var(--mp-accent-ink)]">
         Go to account
       </Link>
     </section>

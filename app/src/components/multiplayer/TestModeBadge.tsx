@@ -3,7 +3,7 @@ export function TestModeBadge() {
   return (
     <p
       data-testid="test-mode"
-      className="inline-block rounded-full border border-[var(--mp-warning)] px-3 py-1 text-xs font-semibold uppercase tracking-wide text-[var(--mp-warning)]"
+      className="inline-block rounded-md border border-[var(--mp-line)] px-2 py-0.5 text-xs font-medium text-[var(--mp-muted)]"
     >
       Test mode · manual counts, not camera-verified
     </p>

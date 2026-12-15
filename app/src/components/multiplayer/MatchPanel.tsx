@@ -25,8 +25,8 @@ const NOTICE_TONE: Record<SubmitNotice["tone"], string> = {
   error: "text-[var(--mp-danger)]",
 };
 
-const button = "rounded-lg px-5 py-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
-const primary = `${button} bg-[var(--mp-accent)] text-[var(--mp-accent-ink)] hover:bg-[var(--mp-accent-hover)]`;
+const button = "rounded-xl px-5 py-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+const primary = `${button} bg-[var(--mp-accent)] text-[var(--mp-accent-ink)] hover:opacity-90`;
 const secondary = `${button} border border-[var(--mp-line)] bg-[var(--mp-surface)] text-[var(--mp-ink)] hover:bg-[var(--mp-raised)]`;
 
 /**
@@ -70,7 +70,7 @@ export function MatchPanel({ match, phase, tally, onTally, onSubmit, onLeave, in
         <p className="mt-1 text-sm text-[var(--mp-muted)]">{detail}</p>
       </header>
 
-      <div className="rounded-2xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-6 text-center" data-testid="phase-clock">
+      <div className="rounded-xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-6 text-center" data-testid="phase-clock">
         {phase.kind === "starting" && (
           <p className="text-7xl font-bold tabular-nums text-[var(--mp-ink)]" aria-live="assertive">{phase.secondsLeft}</p>
         )}
@@ -86,7 +86,7 @@ export function MatchPanel({ match, phase, tally, onTally, onSubmit, onLeave, in
       </div>
 
       {(raceOpen || canSubmit || phase.kind === "starting") && (
-        <div className="rounded-2xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-5">
+        <div className="rounded-xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-[var(--mp-muted)]">Your count (self-reported)</p>
           <div className="mt-3 flex items-center justify-center gap-4">
             <button type="button" className={secondary} onClick={() => onTally(tally - 1)} disabled={!editable || tally <= 0} aria-label="Remove one push-up">−1</button>
