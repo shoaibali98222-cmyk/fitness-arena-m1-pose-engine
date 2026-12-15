@@ -9,6 +9,7 @@ import { DevStatus } from "./pages/DevStatus.tsx";
 import { NotFound } from "./pages/NotFound.tsx";
 import { WorkoutHistory } from "./pages/WorkoutHistory.tsx";
 import { Missions } from "./pages/Missions.tsx";
+import { Multiplayer } from "./pages/Multiplayer.tsx";
 import { Rankings } from "./pages/Rankings.tsx";
 import { WorkoutLive } from "./pages/WorkoutLive.tsx";
 import { WorkoutSetup } from "./pages/WorkoutSetup.tsx";
@@ -25,6 +26,7 @@ const PAGES: Record<string, ReactNode> = {
   "/workout": <WorkoutSetup />,
   "/missions": <Missions />,
   "/rankings": <Rankings />,
+  "/multiplayer": <Multiplayer />,
 };
 
 export const appRoutes: RouteObject[] = [

@@ -79,3 +79,35 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .screen-enter { animation: none; }
 }
+
+/*
+ * Multiplayer theme. Scoped to .mp-theme so no other screen changes. Inspired by a classic online chess
+ * palette (deep forest greens, green playing surfaces, cream text). It copies no logo, branding or asset.
+ */
+.mp-theme {
+  --mp-canvas: #1b2a1f;
+  --mp-surface: #223628;
+  --mp-raised: #2b4433;
+  --mp-line: #3a5742;
+  --mp-ink: #f4f0e4;
+  --mp-muted: #b4c3ad;
+  --mp-accent: #7cb84f;
+  --mp-accent-ink: #132112;
+  --mp-accent-hover: #8fc865;
+  --mp-you: #a3d377;
+  --mp-you-ink: #14200f;
+  --mp-opponent: #2d7246;
+  --mp-opponent-ink: #f4f0e4;
+  --mp-warning: #dcb865;
+  --mp-danger: #e08a80;
+  background-color: var(--mp-canvas);
+  color: var(--mp-ink);
+}
+.mp-theme .mp-bar-you { transition: width 700ms ease-out; }
+.mp-theme .mp-bar-opponent { transition: width 700ms ease-out; }
+.mp-theme .mp-pending {
+  background-image: repeating-linear-gradient(135deg, var(--mp-raised) 0 10px, var(--mp-surface) 10px 20px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mp-theme .mp-bar-you, .mp-theme .mp-bar-opponent { transition: none; }
+}
