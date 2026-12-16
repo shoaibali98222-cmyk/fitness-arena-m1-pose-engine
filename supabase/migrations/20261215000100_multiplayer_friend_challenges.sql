@@ -74,6 +74,8 @@ CREATE UNIQUE INDEX profiles_handle_key ON public.profiles (handle);
 
 -- Client roles keep SELECT only. Every write, including UPDATE of handle, must go through a function.
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON TABLE public.profiles FROM PUBLIC, anon, authenticated;
+-- Column-level REFERENCES grants are separate from the table-level revoke above, so revoke them explicitly.
+REVOKE REFERENCES (id, display_name, created_at, updated_at) ON TABLE public.profiles FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON TABLE public.profiles TO authenticated;
 
 -- Second layer: a client-role change to handle is refused even if a privilege were ever re-granted.

@@ -94,3 +94,7 @@ test("the C4 stress fails on any unexpected result and prints success only after
   }
   assert.ok(!/\|\|\s*true\s*\n\s*echo "ALL/.test(script), "no gate is silenced before the final line");
 });
+
+test("column-level REFERENCES on profiles is revoked from PUBLIC, anon and authenticated (Staging finding)", () => {
+  assert.match(m2, /REVOKE REFERENCES \(id, display_name, created_at, updated_at\) ON TABLE public\.profiles FROM PUBLIC, anon, authenticated;/);
+});

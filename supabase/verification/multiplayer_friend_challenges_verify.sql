@@ -156,6 +156,15 @@ BEGIN
                          'profiles: client roles cannot write; SELECT kept');
   PERFORM pg_temp.check_('M2.01d', (SELECT challenge_expiry_seconds FROM public.match_settings) = 300,
                          'challenge expiry setting is 300 seconds (5 minutes)');
+  -- No column-level REFERENCES privilege remains on profiles for any client role (Staging finding).
+  PERFORM pg_temp.check_('M2.01e', NOT EXISTS (
+    SELECT 1 FROM pg_attribute a
+     CROSS JOIN LATERAL aclexplode(coalesce(a.attacl,
+         acldefault('c', (SELECT c.relowner FROM pg_class c WHERE c.oid = a.attrelid)))) acl
+     WHERE a.attrelid = 'public.profiles'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+       AND acl.privilege_type = 'REFERENCES'
+       AND (acl.grantee = 0 OR acl.grantee IN (SELECT r.oid FROM pg_roles r WHERE r.rolname IN ('anon', 'authenticated')))),
+    'no column-level REFERENCES on profiles for PUBLIC, anon or authenticated');
   FOREACH f IN ARRAY ARRAY['set_my_handle(text)', 'find_player_by_handle(text)', 'send_challenge(uuid)',
                            'respond_to_challenge(uuid,boolean)', 'cancel_challenge(uuid)', 'list_my_challenges()'] LOOP
     PERFORM pg_temp.check_('M2.02 ' || f, has_function_privilege('authenticated', 'public.' || f, 'EXECUTE')
