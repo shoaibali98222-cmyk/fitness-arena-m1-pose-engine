@@ -65,7 +65,7 @@ export function MatchPanel({ match, phase, tally, onTally, onSubmit, onLeave, in
     <section aria-label="Match" className="space-y-6">
       <header className="text-center">
         <TestModeBadge />
-        <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-[var(--mp-muted)]">Quick Play · vs {match.opponentName}</p>
+        <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-[var(--mp-muted)]">{match.source === "challenge" ? "Friend match" : "Quick Play"} · vs {match.opponentName}</p>
         <h2 className="mt-1 text-xl font-semibold">{headline}</h2>
         <p className="mt-1 text-sm text-[var(--mp-muted)]">{detail}</p>
       </header>

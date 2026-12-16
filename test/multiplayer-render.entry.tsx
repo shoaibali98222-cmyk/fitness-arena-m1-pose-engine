@@ -202,7 +202,7 @@ test("no opponent: says so honestly and offers a retry", () => {
 
 test("history: loading, empty, error and rows with the caller's outcome", () => {
   assert.match(html(h(HistoryList, { items: null, error: null })), /aria-busy="true"/);
-  assert.match(html(h(HistoryList, { items: [], error: null })), /No Quick Play matches yet/);
+  assert.match(html(h(HistoryList, { items: [], error: null })), /No matches yet/);
   assert.match(html(h(HistoryList, { items: null, error: "Your match history could not be loaded." })), /could not be loaded/);
   const rows = html(h(HistoryList, {
     items: [

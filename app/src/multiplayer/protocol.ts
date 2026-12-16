@@ -7,6 +7,8 @@
 export type MatchState = "countdown" | "active" | "submitting" | "decided" | "void" | "cancelled";
 export type Seat = 1 | 2;
 export type Outcome = "win" | "loss" | "draw" | "void" | "cancelled";
+/** How a match came to exist. Both M1 and M2 views carry it; it only labels the screen and never changes a rule. */
+export type MatchSource = "quick_play" | "challenge";
 
 export interface MatchResult {
   endReason: string;
@@ -21,6 +23,8 @@ export interface MatchView {
   matchId: string;
   state: MatchState;
   seat: Seat;
+  /** Present when the server sent it. Absent means unknown, never a guessed default. */
+  source?: MatchSource;
   startsAt: string;
   endsAt: string;
   submitDeadline: string;
@@ -36,6 +40,8 @@ export interface HistoryItem {
   matchId: string;
   state: MatchState;
   seat: Seat;
+  /** Present when the server sent it. Absent means unknown, never a guessed default. */
+  source?: MatchSource;
   createdAt: string;
   myReps: number | null;
   /** Derived from the terminal result. Null while the match is still open. */
@@ -90,6 +96,13 @@ function state(v: unknown): MatchState {
   throw new ProtocolError(`unknown match state "${String(v)}"`);
 }
 
+function optSource(obj: Json): { source?: MatchSource } {
+  if (!("source" in obj)) return {};
+  const v = obj["source"];
+  if (v === "quick_play" || v === "challenge") return { source: v };
+  throw new ProtocolError(`unknown match source "${String(v)}"`);
+}
+
 function outcome(v: unknown): Outcome {
   if (v === "win" || v === "loss" || v === "draw" || v === "void" || v === "cancelled") return v;
   throw new ProtocolError(`unknown outcome "${String(v)}"`);
@@ -126,6 +139,7 @@ export function parseMatchView(raw: unknown): MatchView {
     matchId: str(raw, "match_id"),
     state: state(need(raw, "state")),
     seat: seat(need(raw, "seat")),
+    ...optSource(raw),
     startsAt: str(raw, "starts_at"),
     endsAt: str(raw, "ends_at"),
     submitDeadline: str(raw, "submit_deadline"),
@@ -176,6 +190,7 @@ export function parseHistory(raw: unknown): HistoryItem[] {
       matchId: str(row, "match_id"),
       state: st,
       seat: sn,
+      ...optSource(row),
       createdAt: str(row, "created_at"),
       myReps: optInt(row, "my_reps"),
       outcome: outcomeValue,

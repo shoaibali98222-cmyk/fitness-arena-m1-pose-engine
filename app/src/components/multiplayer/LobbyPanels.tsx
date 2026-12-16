@@ -66,12 +66,13 @@ export function HistoryList({ items, error }: { items: HistoryItem[] | null; err
       <h3 className="text-sm font-semibold">Recent matches</h3>
       {error && <p role="alert" className="mt-2 text-sm text-[var(--mp-danger)]">{error}</p>}
       {!error && items === null && <p aria-busy="true" className="mt-2 text-sm text-[var(--mp-muted)]">Loading…</p>}
-      {!error && items !== null && items.length === 0 && <p className="mt-2 text-sm text-[var(--mp-muted)]">No Quick Play matches yet.</p>}
+      {!error && items !== null && items.length === 0 && <p className="mt-2 text-sm text-[var(--mp-muted)]">No matches yet.</p>}
       {!error && items !== null && items.length > 0 && (
         <ul className="mt-3 divide-y divide-[var(--mp-line)]">
           {items.map((m) => (
             <li key={m.matchId} className="flex items-center justify-between gap-3 py-3 text-sm">
               <span className="text-[var(--mp-muted)]">{new Date(m.createdAt).toLocaleDateString()}</span>
+              {m.source && <span data-testid="history-source" className="text-xs text-[var(--mp-muted)]">{m.source === "challenge" ? "Friend" : "Quick Play"}</span>}
               <span className="font-semibold">{m.outcome ? OUTCOME_LABEL[m.outcome] : "In progress"}</span>
               <span className="tabular-nums text-[var(--mp-muted)]">{m.myReps ?? "–"} reps</span>
             </li>

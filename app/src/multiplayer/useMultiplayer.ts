@@ -29,6 +29,7 @@ export function useMultiplayer(service: MultiplayerService | null) {
   const offsetRef = useRef(0);
   const tallyRef = useRef(0);
   const leaveBusy = useRef(false);
+  const screenKind = useRef<string>("idle");
   const [submitInFlight, setSubmitInFlight] = useState(false);
   const [submitNotice, setSubmitNotice] = useState<SubmitNotice | null>(null);
   const [countRecovered, setCountRecovered] = useState(false);
@@ -136,6 +137,7 @@ export function useMultiplayer(service: MultiplayerService | null) {
   }, [service, matchScreen, matchOpen, state.failures, retryAfterSeconds, measured]);
 
   latest.current = { match: matchScreen, phase: phaseNow };
+  screenKind.current = state.screen.kind;
 
   const refreshHistory = useCallback(async () => {
     if (!service) return;
@@ -195,6 +197,30 @@ export function useMultiplayer(service: MultiplayerService | null) {
     dispatch({ type: "back_to_lobby" });
   }, []);
 
+  /**
+   * A friend challenge was accepted and the server returned the real match. It opens on the same match screen as a Quick
+   * Play match, so the countdown, race, submission window and result all come from the same server-driven path.
+   */
+  const enterMatch = useCallback((match: MatchView) => {
+    const t = Date.now();
+    offsetRef.current = serverOffsetMs(match.serverNow, t, t);
+    resetCount();
+    dispatch({ type: "joined", value: { status: "matched", match } });
+  }, [resetCount]);
+
+  /**
+   * The other player accepted this player's challenge. Ask the server for the match it created. Only the lobby may be
+   * replaced, so a late answer never pulls the player out of a Quick Play search or an open match.
+   */
+  const checkForMatch = useCallback(async () => {
+    if (!service || screenKind.current !== "idle") return;
+    const r = await measured(() => service.getMyMatch(), (v) => ("serverNow" in v ? v.serverNow : v.match.serverNow));
+    if (!r.ok || screenKind.current !== "idle" || r.value.status !== "in_match") return;
+    resetCount();
+    dispatch({ type: "restored", value: r.value });
+    if (needsCountRecovery(r.value.match)) setCountRecovered(true);
+  }, [service, measured, resetCount]);
+
   /** Submit the count on screen. Only ever called by the player pressing Submit. */
   const submitNow = useCallback(async () => {
     const { match, phase } = latest.current;
@@ -227,6 +253,8 @@ export function useMultiplayer(service: MultiplayerService | null) {
     leaveQueue,
     leaveMatch,
     backToLobby,
+    enterMatch,
+    checkForMatch,
     submitNow,
     submitInFlight,
     submitNotice,

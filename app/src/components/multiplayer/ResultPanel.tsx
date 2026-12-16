@@ -42,13 +42,14 @@ export function ResultPanel({ match, onPlayAgain, onBack, busy }: Props) {
   const opponentReps = scored && r ? r.opponentReps : null;
   const pending = !(youReps !== null && opponentReps !== null);
 
+  const isFriendMatch = match.source === "challenge";
   const tone = r?.outcome === "win" ? "text-[var(--mp-you)]" : r?.outcome === "loss" ? "text-[var(--mp-danger)]" : "text-[var(--mp-ink)]";
 
   return (
     <section aria-label="Match result" className="space-y-6">
       <div className="rounded-xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-6 text-center" data-testid="result-headline">
         <TestModeBadge />
-        <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-[var(--mp-muted)]">Casual match · not ranked · client-reported counts</p>
+        <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-[var(--mp-muted)]">{isFriendMatch ? "Friend match" : "Casual match"} · not ranked · client-reported counts</p>
         <h2 className={`mt-2 text-3xl font-bold ${tone}`}>{title}</h2>
         {note && <p className="mt-2 text-sm text-[var(--mp-muted)]">{note}</p>}
       </div>
@@ -64,12 +65,20 @@ export function ResultPanel({ match, onPlayAgain, onBack, busy }: Props) {
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-        <button type="button" className={`${button} bg-[var(--mp-accent)] text-[var(--mp-accent-ink)] hover:opacity-90 w-full sm:w-auto`} onClick={onPlayAgain} disabled={busy}>
-          Play again
-        </button>
-        <button type="button" className={`${button} border border-[var(--mp-line)] bg-[var(--mp-surface)] text-[var(--mp-ink)] hover:bg-[var(--mp-raised)] w-full sm:w-auto`} onClick={onBack}>
-          Back to Quick Play
-        </button>
+        {isFriendMatch ? (
+          <button type="button" className={`${button} bg-[var(--mp-accent)] text-[var(--mp-accent-ink)] hover:opacity-90 w-full sm:w-auto`} onClick={onBack}>
+            Back to Multiplayer
+          </button>
+        ) : (
+          <>
+            <button type="button" className={`${button} bg-[var(--mp-accent)] text-[var(--mp-accent-ink)] hover:opacity-90 w-full sm:w-auto`} onClick={onPlayAgain} disabled={busy}>
+              Play again
+            </button>
+            <button type="button" className={`${button} border border-[var(--mp-line)] bg-[var(--mp-surface)] text-[var(--mp-ink)] hover:bg-[var(--mp-raised)] w-full sm:w-auto`} onClick={onBack}>
+              Back to Quick Play
+            </button>
+          </>
+        )}
       </div>
     </section>
   );
