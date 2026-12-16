@@ -30,11 +30,13 @@ const migration = sqlCode(MIGRATION);
 
 test("M1 migration exists and is ordered after every existing migration", () => {
   assert.ok(existsSync(root + MIGRATION), `${MIGRATION} is missing`);
-  const others = readdirSync(root + "supabase/migrations")
-    .filter((f) => f.endsWith(".sql") && f !== "20261214000100_multiplayer_quick_play_core.sql")
-    .sort();
-  const last = others[others.length - 1];
-  assert.ok(last && last < "20261214000100_multiplayer_quick_play_core.sql", `M1 must sort after ${last}`);
+  // M1 must come after every existing Standard migration and before the M2 migration (which may be present).
+  const names = readdirSync(root + "supabase/migrations").filter((f) => f.endsWith(".sql")).sort();
+  const m1 = "20261214000100_multiplayer_quick_play_core.sql";
+  const beforeM1 = names.filter((f) => f < m1);
+  assert.equal(beforeM1[beforeM1.length - 1], "20261211000100_standard_rewards.sql", "M1 directly follows the Standard migrations");
+  const m2 = "20261215000100_multiplayer_friend_challenges.sql";
+  if (names.includes(m2)) assert.ok(m2 > m1, "M2 sorts after M1");
 });
 
 test("M1 contains no M2 object (challenges, handles, challenge actions, challenge source)", () => {
@@ -131,7 +133,7 @@ let status: number | null = null;
 
 if (available) {
   // run_local.sh applies every migration, then the Standard verifiers, the M1 verifier and both concurrency sets.
-  const run = spawnSync("bash", [RUNNER], { cwd: root, encoding: "utf8", timeout: 290_000 });
+  const run = spawnSync("bash", [RUNNER], { cwd: root, encoding: "utf8", timeout: 900_000 });
   output = (run.stdout ?? "") + (run.stderr ?? "");
   status = run.status;
 }

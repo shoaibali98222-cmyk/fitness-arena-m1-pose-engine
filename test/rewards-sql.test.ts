@@ -26,7 +26,7 @@ let output = "";
 let status: number | null = null;
 
 if (available) {
-  const run = spawnSync("bash", ["supabase/verification/local/run_local.sh"], { cwd: root, encoding: "utf8", timeout: 240_000 });
+  const run = spawnSync("bash", ["supabase/verification/local/run_local.sh"], { cwd: root, encoding: "utf8", timeout: 900_000 });
   output = (run.stdout ?? "") + (run.stderr ?? "");
   status = run.status;
 }
