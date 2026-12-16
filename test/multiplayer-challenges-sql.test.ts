@@ -70,9 +70,17 @@ test("client roles keep SELECT only on profiles and match_challenges", () => {
   assert.ok(!/GRANT\s+(INSERT|UPDATE|DELETE|ALL)[^;]*TO\s+(anon|authenticated)/i.test(m2), "no client write grant");
 });
 
-test("the handle format is the one specified in section 14.2; the reserved-word policy is NOT invented", () => {
+test("the handle format is the one specified in section 14.2, and the reserved-handle policy is enforced server-side", () => {
   assert.match(m2, /\^\[a-z0-9_\]\{3,20\}\$/);
-  assert.doesNotMatch(m2, /reserved/i, "the reserved-word list is an open decision (section 18.2)");
+  const fn = m2.slice(m2.indexOf("CREATE FUNCTION public.set_my_handle"), m2.indexOf("CREATE FUNCTION public.find_player_by_handle"));
+  assert.ok(fn.length > 0, "set_my_handle is defined");
+  for (const word of ["admin", "administrator", "support", "system", "moderator", "staff", "official", "help",
+                      "security", "root", "owner", "null", "undefined", "fitnessarena", "fitness_arena"]) {
+    assert.ok(fn.includes(word), `set_my_handle reserves ${word}`);
+  }
+  assert.ok(fn.includes("'reserved_handle'"), "set_my_handle returns reserved_handle");
+  assert.ok(fn.indexOf("'reserved_handle'") > fn.indexOf("'invalid_handle'"), "reserved check runs after the format check");
+  assert.ok(fn.indexOf("'reserved_handle'") < fn.indexOf("UPDATE public.profiles SET handle"), "reserved check runs before any write");
 });
 
 test("the M2 verifier and challenge race are registered in the local runner", () => {

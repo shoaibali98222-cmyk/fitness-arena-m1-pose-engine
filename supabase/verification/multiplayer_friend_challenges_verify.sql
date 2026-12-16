@@ -210,6 +210,41 @@ BEGIN
                          'one user setting a handle never changes another user''s handle');
 END $p2$;
 
+-- ----------------------------------------------------------------------------- M2.05 reserved handles (server-side)
+DO $p2r$
+DECLARE r jsonb; n text; bad text[] := '{}';
+BEGIN
+  FOREACH n IN ARRAY ARRAY['admin','administrator','support','system','moderator','staff','official','help',
+                           'security','root','owner','null','undefined','fitnessarena','fitness_arena',
+                           'ADMIN','Fitness_Arena',
+                           'admin_1','support_team','official2','administrator_9','moderator3','owner_x',
+                           'system_0','staff_02','fitness_arena_pro','fitnessarena2','null_1','undefined_x',
+                           'help_me','root_9'] LOOP
+    r := pg_temp.run(pg_temp.u(1), format('SELECT public.set_my_handle(%L)', n));
+    IF r->>'status' IS DISTINCT FROM 'reserved_handle' THEN bad := bad || n; END IF;
+  END LOOP;
+  PERFORM pg_temp.check_('M2.05j', cardinality(bad) = 0,
+    'exact reserved names, any case, and reserved words followed by _ or a digit are refused as reserved_handle (failures: '
+    || coalesce(array_to_string(bad, ','), 'none') || ')');
+  PERFORM pg_temp.check_('M2.05k', (SELECT handle FROM public.profiles WHERE id = pg_temp.u(1)) = 'alice_01',
+                         'refused reserved handles leave the existing profile handle unchanged');
+
+  bad := '{}';
+  FOREACH n IN ARRAY ARRAY['administer','administrators','helpful','helper_1','rootless','nullify','owners',
+                           'staffing','systemic','securityx','officialx','supportive','moderators','helpdesk'] LOOP
+    r := pg_temp.run(pg_temp.u(1), format('SELECT public.set_my_handle(%L)', n));
+    IF r->>'status' IS DISTINCT FROM 'ok' THEN bad := bad || n; END IF;
+  END LOOP;
+  PERFORM pg_temp.check_('M2.05l', cardinality(bad) = 0,
+    'similar words that merely contain a reserved word are still accepted (failures: '
+    || coalesce(array_to_string(bad, ','), 'none') || ')');
+
+  r := pg_temp.run(pg_temp.u(1), 'SELECT public.set_my_handle(''alice_01'')');
+  PERFORM pg_temp.check_('M2.05m', r->>'status' = 'ok'
+                         AND (SELECT handle FROM public.profiles WHERE id = pg_temp.u(1)) = 'alice_01',
+                         'the profile is restored to its own handle after the allowed-name checks');
+END $p2r$;
+
 DO $p2b$
 BEGIN
   SET LOCAL ROLE authenticated;

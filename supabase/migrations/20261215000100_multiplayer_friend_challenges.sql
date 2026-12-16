@@ -8,7 +8,6 @@ BEGIN;
 -- Casual and unrated, like M1. Nothing here touches workout_submissions, rewards, Dashboard or Rankings.
 --
 -- Open decisions (Specification v3, section 18.2) that this file does NOT implement:
---   * the reserved-handle policy (not invented here);
 --   * the handle_set rate limit: v3 section 14.3 names the action but gives no figure. No limit is implemented here.
 --     set_my_handle therefore omits its counter step. That is a known gap against 14.3 until the figure is approved.
 --   * the list_my_challenges counter: v3 section 14.6 lists R3 with no action name. No action is invented.
@@ -242,6 +241,11 @@ BEGIN
   v_h := lower(coalesce(p_handle, ''));
   IF v_h !~ '^[a-z0-9_]{3,20}$' THEN
     RETURN jsonb_build_object('status', 'invalid_handle');
+  END IF;
+
+  -- Reserved-handle policy: exact reserved names, and any reserved word followed by '_' or a digit.
+  IF v_h ~ '^(admin|administrator|support|system|moderator|staff|official|help|security|root|owner|null|undefined|fitnessarena|fitness_arena)([_0-9].*)?$' THEN
+    RETURN jsonb_build_object('status', 'reserved_handle');
   END IF;
 
   PERFORM 1 FROM public.profiles AS pr WHERE pr.id = v_caller FOR UPDATE;                          -- R4
