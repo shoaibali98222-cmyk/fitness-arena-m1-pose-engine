@@ -316,7 +316,8 @@ test("reducer: a rate limit and a protocol error each have their own banner", ()
 });
 
 test("reducer: a match update replaces the view and clears the reconnect banner", () => {
-  const match = parseMatchView(VIEW_JSON);
+  // An open match: a finished match is final and takes no further updates (see multiplayer-stale.test.ts).
+  const match = parseMatchView({ ...VIEW_JSON, state: "submitting", opponent_submitted: false, result: null });
   const s = multiplayerReducer({ ...INITIAL_STATE, screen: { kind: "match", match }, banner: { kind: "reconnecting" }, failures: 3 }, { type: "match_updated", match });
   assert.deepEqual(s.screen, { kind: "match", match });
   assert.equal(s.banner, null);

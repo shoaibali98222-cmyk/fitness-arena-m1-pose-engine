@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import type { HistoryItem, MatchView } from "./protocol.ts";
 import { TALLY_MAX, countEditable, needsCountRecovery, phaseOf, pollDelayMs, serverOffsetMs, type Phase } from "./match-logic.ts";
 import { INITIAL_STATE, multiplayerReducer } from "./reducer.ts";
+import { createResponseGuard } from "./response-guard.ts";
 import type { MultiplayerService, ServiceResult } from "./service.ts";
 import { createSubmitController, submissionNotice, type SubmitNotice } from "./submit-controller.ts";
 
@@ -34,6 +35,14 @@ export function useMultiplayer(service: MultiplayerService | null) {
   const [submitNotice, setSubmitNotice] = useState<SubmitNotice | null>(null);
   const [countRecovered, setCountRecovered] = useState(false);
   const latest = useRef<{ match: MatchView | null; phase: Phase | null }>({ match: null, phase: null });
+  /** Orders every read against newer reads and against the player's own actions, so an older answer never overwrites newer state. */
+  const [guard] = useState(createResponseGuard);
+  /**
+   * A poll loop continues when its effect runs again. An answer that is dropped, or rejected by the reducer, changes no
+   * state, so every poll bumps this on completion. Without it a dropped answer would end the loop.
+   */
+  const [pollTick, setPollTick] = useState(0);
+  const rearm = useCallback(() => setPollTick((n) => n + 1), []);
   /** The one place a score leaves the client. It runs only when the player presses Submit. */
   const controller = useMemo(() => (service ? createSubmitController(service, { onChange: setSubmitInFlight }) : null), [service]);
 
@@ -79,22 +88,24 @@ export function useMultiplayer(service: MultiplayerService | null) {
   useEffect(() => {
     if (!service) return;
     let cancelled = false;
-    (async () => {
-      const r = await measured(() => service.getMyMatch(), (v) => ("serverNow" in v ? v.serverNow : v.match.serverNow));
-      if (cancelled) return;
-      if (r.ok) {
-        dispatch({ type: "restored", value: r.value });
-        dispatch({ type: "succeeded" });
-        // A reload mid-match: the count restarts at 0 and was never entered by the player. Nothing is submitted.
-        if (r.value.status === "in_match" && needsCountRecovery(r.value.match)) setCountRecovered(true);
-      } else {
-        dispatch({ type: "failed", error: r.error });
-      }
-    })();
+    void guard.read(
+      () => measured(() => service.getMyMatch(), (v) => ("serverNow" in v ? v.serverNow : v.match.serverNow)),
+      (r) => {
+        if (cancelled) return;
+        if (r.ok) {
+          dispatch({ type: "restored", value: r.value });
+          dispatch({ type: "succeeded" });
+          // A reload mid-match: the count restarts at 0 and was never entered by the player. Nothing is submitted.
+          if (r.value.status === "in_match" && needsCountRecovery(r.value.match)) setCountRecovered(true);
+        } else {
+          dispatch({ type: "failed", error: r.error });
+        }
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [service, measured]);
+  }, [service, measured, guard]);
 
   const retryAfterSeconds = state.banner?.kind === "rate_limited" ? state.banner.seconds : 0;
 
@@ -103,16 +114,24 @@ export function useMultiplayer(service: MultiplayerService | null) {
     if (!service || state.screen.kind !== "searching") return;
     const delay = pollDelayMs(SEARCH_POLL_MS, state.failures, retryAfterSeconds);
     const id = setTimeout(async () => {
-      const r = await measured(() => service.getMyMatch(), (v) => ("serverNow" in v ? v.serverNow : v.match.serverNow));
-      if (r.ok) {
-        dispatch({ type: "restored", value: r.value });
-        dispatch({ type: "succeeded" });
-      } else {
-        dispatch({ type: "failed", error: r.error });
+      try {
+        await guard.read(
+          () => measured(() => service.getMyMatch(), (v) => ("serverNow" in v ? v.serverNow : v.match.serverNow)),
+          (r) => {
+            if (r.ok) {
+              dispatch({ type: "restored", value: r.value });
+              dispatch({ type: "succeeded" });
+            } else {
+              dispatch({ type: "failed", error: r.error });
+            }
+          },
+        );
+      } finally {
+        rearm();
       }
     }, delay);
     return () => clearTimeout(id);
-  }, [service, state.screen, state.failures, retryAfterSeconds, measured]);
+  }, [service, state.screen, state.failures, retryAfterSeconds, measured, guard, rearm, pollTick]);
 
   // In a match: poll the authoritative view until the server reports a terminal state.
   const matchScreen = state.screen.kind === "match" ? state.screen.match : null;
@@ -123,18 +142,26 @@ export function useMultiplayer(service: MultiplayerService | null) {
     const delay = pollDelayMs(MATCH_POLL_MS, state.failures, retryAfterSeconds);
     const matchId = matchScreen.matchId;
     const id = setTimeout(async () => {
-      const r = await measured(() => service.getMatch(matchId), (v) => (v.status === "ok" ? v.match.serverNow : null));
-      if (r.ok && r.value.status === "ok") {
-        dispatch({ type: "match_updated", match: r.value.match });
-        dispatch({ type: "succeeded" });
-      } else if (r.ok) {
-        dispatch({ type: "back_to_lobby" });
-      } else {
-        dispatch({ type: "failed", error: r.error });
+      try {
+        await guard.read(
+          () => measured(() => service.getMatch(matchId), (v) => (v.status === "ok" ? v.match.serverNow : null)),
+          (r) => {
+            if (r.ok && r.value.status === "ok") {
+              dispatch({ type: "match_updated", match: r.value.match });
+              dispatch({ type: "succeeded" });
+            } else if (r.ok) {
+              dispatch({ type: "back_to_lobby", fromMatchId: matchId });
+            } else {
+              dispatch({ type: "failed", error: r.error });
+            }
+          },
+        );
+      } finally {
+        rearm();
       }
     }, delay);
     return () => clearTimeout(id);
-  }, [service, matchScreen, matchOpen, state.failures, retryAfterSeconds, measured]);
+  }, [service, matchScreen, matchOpen, state.failures, retryAfterSeconds, measured, guard, rearm, pollTick]);
 
   latest.current = { match: matchScreen, phase: phaseNow };
   screenKind.current = state.screen.kind;
@@ -157,22 +184,28 @@ export function useMultiplayer(service: MultiplayerService | null) {
   const start = useCallback(async () => {
     if (!service) return;
     resetCount();
+    guard.supersede();
     dispatch({ type: "start" });
     const r = await measured(() => service.joinQuickPlay(), (v) => ("serverNow" in v ? v.serverNow : v.match.serverNow));
     if (r.ok) {
+      guard.supersede();
       dispatch({ type: "joined", value: r.value });
       dispatch({ type: "succeeded" });
     } else {
       dispatch({ type: "failed", error: r.error });
     }
-  }, [service, measured, resetCount]);
+  }, [service, measured, resetCount, guard]);
 
   const leaveQueue = useCallback(async () => {
     if (!service) return;
     const r = await service.leaveQuickPlay();
-    if (r.ok) dispatch({ type: "queue_left" });
-    else dispatch({ type: "failed", error: r.error });
-  }, [service]);
+    if (r.ok) {
+      guard.supersede();
+      dispatch({ type: "queue_left" });
+    } else {
+      dispatch({ type: "failed", error: r.error });
+    }
+  }, [service, guard]);
 
   const leaveMatch = useCallback(async () => {
     const match = latest.current.match;
@@ -181,21 +214,24 @@ export function useMultiplayer(service: MultiplayerService | null) {
     try {
       const r = await service.leaveMatch(match.matchId);
       if (r.ok && r.value.status !== "not_participant") {
+        guard.supersede();
         dispatch({ type: "match_updated", match: r.value.match });
         dispatch({ type: "succeeded" });
       } else if (r.ok) {
-        dispatch({ type: "back_to_lobby" });
+        guard.supersede();
+        dispatch({ type: "back_to_lobby", fromMatchId: match.matchId });
       } else {
         dispatch({ type: "failed", error: r.error });
       }
     } finally {
       leaveBusy.current = false;
     }
-  }, [service]);
+  }, [service, guard]);
 
   const backToLobby = useCallback(() => {
+    guard.supersede();
     dispatch({ type: "back_to_lobby" });
-  }, []);
+  }, [guard]);
 
   /**
    * A friend challenge was accepted and the server returned the real match. It opens on the same match screen as a Quick
@@ -205,8 +241,9 @@ export function useMultiplayer(service: MultiplayerService | null) {
     const t = Date.now();
     offsetRef.current = serverOffsetMs(match.serverNow, t, t);
     resetCount();
+    guard.supersede();
     dispatch({ type: "joined", value: { status: "matched", match } });
-  }, [resetCount]);
+  }, [resetCount, guard]);
 
   /**
    * The other player accepted this player's challenge. Ask the server for the match it created. Only the lobby may be
@@ -214,12 +251,16 @@ export function useMultiplayer(service: MultiplayerService | null) {
    */
   const checkForMatch = useCallback(async () => {
     if (!service || screenKind.current !== "idle") return;
-    const r = await measured(() => service.getMyMatch(), (v) => ("serverNow" in v ? v.serverNow : v.match.serverNow));
-    if (!r.ok || screenKind.current !== "idle" || r.value.status !== "in_match") return;
-    resetCount();
-    dispatch({ type: "restored", value: r.value });
-    if (needsCountRecovery(r.value.match)) setCountRecovered(true);
-  }, [service, measured, resetCount]);
+    await guard.read(
+      () => measured(() => service.getMyMatch(), (v) => ("serverNow" in v ? v.serverNow : v.match.serverNow)),
+      (r) => {
+        if (!r.ok || screenKind.current !== "idle" || r.value.status !== "in_match") return;
+        resetCount();
+        dispatch({ type: "restored", value: r.value });
+        if (needsCountRecovery(r.value.match)) setCountRecovered(true);
+      },
+    );
+  }, [service, measured, resetCount, guard]);
 
   /** Submit the count on screen. Only ever called by the player pressing Submit. */
   const submitNow = useCallback(async () => {
@@ -232,14 +273,20 @@ export function useMultiplayer(service: MultiplayerService | null) {
     });
     if (outcome.kind === "in_flight" || outcome.kind === "not_allowed") return;
     if (outcome.kind === "recorded") {
+      guard.supersede();
       dispatch({ type: "match_updated", match: outcome.match });
       dispatch({ type: "succeeded" });
       setSubmitNotice(null);
       return;
     }
-    if (outcome.kind === "refused" && outcome.match) dispatch({ type: "match_updated", match: outcome.match });
+    if (outcome.kind === "refused" && outcome.match) {
+      guard.supersede();
+      dispatch({ type: "match_updated", match: outcome.match });
+    }
+    // The notice is about the match that was submitted to. If the player has moved on, it is not shown on another screen.
+    if (latest.current.match?.matchId !== match.matchId) return;
     setSubmitNotice(submissionNotice(outcome));
-  }, [controller]);
+  }, [controller, guard]);
 
   return {
     state,
