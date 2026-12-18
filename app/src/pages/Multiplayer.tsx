@@ -10,6 +10,8 @@ import { ACCOUNT_PATH } from "../nav.ts";
 import { createFriendsService, type FriendsService, type ProfilesReader } from "../multiplayer/friends-service.ts";
 import { createMultiplayerService, type MultiplayerService } from "../multiplayer/service.ts";
 import { useFriends } from "../multiplayer/useFriends.ts";
+import { createSupabaseRealtimeAdapter } from "../multiplayer/realtime-supabase.ts";
+import type { RealtimeAdapter } from "../multiplayer/realtime-core.ts";
 import { useMultiplayer } from "../multiplayer/useMultiplayer.ts";
 
 /**
@@ -18,7 +20,7 @@ import { useMultiplayer } from "../multiplayer/useMultiplayer.ts";
  */
 export function Multiplayer() {
   const auth = useAuth();
-  const services: { service: MultiplayerService; friends: FriendsService; profiles: ProfilesReader } | null = useMemo(() => {
+  const services: { service: MultiplayerService; friends: FriendsService; profiles: ProfilesReader; realtime: RealtimeAdapter } | null = useMemo(() => {
     if (auth.status !== "signed-in") return null;
     const client = getSupabaseClient();
     if (client.status !== "ready") return null;
@@ -26,6 +28,7 @@ export function Multiplayer() {
       service: createMultiplayerService(client.client),
       friends: createFriendsService(client.client),
       profiles: client.client as unknown as ProfilesReader,
+      realtime: createSupabaseRealtimeAdapter(client.client),
     };
   }, [auth.status]);
   const service = services?.service ?? null;
@@ -43,7 +46,7 @@ export function Multiplayer() {
       )}
       {auth.status === "signed-out" && <SignedOutNotice />}
       {auth.status === "signed-in" && services && userId && (
-        <SignedInMultiplayer service={services.service} friends={services.friends} profiles={services.profiles} userId={userId} />
+        <SignedInMultiplayer service={services.service} friends={services.friends} profiles={services.profiles} realtime={services.realtime} userId={userId} />
       )}
       {auth.status === "signed-in" && !(services && userId) && (
         <p role="status" className="text-sm text-[var(--mp-muted)]">Multiplayer is unavailable until the server connection is ready.</p>
@@ -68,11 +71,12 @@ interface SignedInProps {
   service: MultiplayerService;
   friends: FriendsService;
   profiles: ProfilesReader;
+  realtime: RealtimeAdapter;
   userId: string;
 }
 
-function SignedInMultiplayer({ service, friends: friendsService, profiles, userId }: SignedInProps) {
-  const mp = useMultiplayer(service);
+function SignedInMultiplayer({ service, friends: friendsService, profiles, realtime, userId }: SignedInProps) {
+  const mp = useMultiplayer(service, realtime);
   const friends = useFriends({
     service: friendsService,
     profiles,
@@ -113,6 +117,7 @@ function SignedInMultiplayer({ service, friends: friendsService, profiles, userI
         inFlight={mp.submitInFlight}
         notice={mp.submitNotice}
         recovered={mp.countRecovered}
+        opponentPresent={mp.opponentPresent}
       />
     );
   } else {

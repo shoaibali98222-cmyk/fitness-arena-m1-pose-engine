@@ -5,10 +5,18 @@ import { INITIAL_STATE, multiplayerReducer } from "./reducer.ts";
 import { createResponseGuard } from "./response-guard.ts";
 import type { MultiplayerService, ServiceResult } from "./service.ts";
 import { createSubmitController, submissionNotice, type SubmitNotice } from "./submit-controller.ts";
+import {
+  createNudgeController, isRealtimeConfirmed, type MatchRealtimeSession, type RealtimeAdapter, type RealtimeStatus,
+} from "./realtime-core.ts";
 
-/** Search and match polling intervals. Realtime is not used: the database stays the only source of match state. */
+/**
+ * Search and match polling intervals. Realtime only nudges reads and shows presence: the database stays the only source
+ * of match state, and polling stays on as the fallback. The match poll slows to HEALTHY_MATCH_POLL_MS only while the
+ * private channel is confirmed SUBSCRIBED; in every other state it is MATCH_POLL_MS, exactly as before.
+ */
 const SEARCH_POLL_MS = 2_000;
 const MATCH_POLL_MS = 1_500;
+const HEALTHY_MATCH_POLL_MS = 4_000;
 const HISTORY_LIMIT = 10;
 
 export { TALLY_MAX };
@@ -21,8 +29,12 @@ function terminal(kind: Phase["kind"]): boolean {
  * The Quick Play controller. It talks only to the M1 RPCs through the service and keeps every visible state in the
  * reducer. It never decides a result: the server's status and the server's match view are the only sources.
  */
-export function useMultiplayer(service: MultiplayerService | null) {
+export function useMultiplayer(service: MultiplayerService | null, realtime: RealtimeAdapter | null = null) {
   const [state, dispatch] = useReducer(multiplayerReducer, INITIAL_STATE);
+  const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>("off");
+  const [opponentPresent, setOpponentPresent] = useState<boolean | null>(null);
+  const realtimeSession = useRef<MatchRealtimeSession | null>(null);
+  const rateLimited = useRef(false);
   const [history, setHistory] = useState<HistoryItem[] | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [tally, setTallyState] = useState(0);
@@ -137,34 +149,79 @@ export function useMultiplayer(service: MultiplayerService | null) {
   const matchScreen = state.screen.kind === "match" ? state.screen.match : null;
   const phaseNow: Phase | null = matchScreen ? phaseOf(matchScreen, now + offsetRef.current) : null;
   const matchOpen = matchScreen !== null && phaseNow !== null && !terminal(phaseNow.kind);
+  const matchId = matchScreen?.matchId ?? null;
+  const matchSeat = matchScreen?.seat ?? null;
+
+  /**
+   * The one guarded read of the authoritative match. Polling, the catch-up read after a (re)connect and Realtime nudges all
+   * use it, so every answer goes through the same response guard and can never overwrite newer state.
+   */
+  const readMatch = useCallback(
+    (id: string): Promise<boolean> => {
+      if (!service) return Promise.resolve(false);
+      return guard.read(
+        () => measured(() => service.getMatch(id), (v) => (v.status === "ok" ? v.match.serverNow : null)),
+        (r) => {
+          if (r.ok && r.value.status === "ok") {
+            dispatch({ type: "match_updated", match: r.value.match });
+            dispatch({ type: "succeeded" });
+          } else if (r.ok) {
+            dispatch({ type: "back_to_lobby", fromMatchId: id });
+          } else {
+            dispatch({ type: "failed", error: r.error });
+          }
+        },
+      );
+    },
+    [service, measured, guard],
+  );
+
   useEffect(() => {
-    if (!service || !matchScreen || !matchOpen) return;
-    const delay = pollDelayMs(MATCH_POLL_MS, state.failures, retryAfterSeconds);
-    const matchId = matchScreen.matchId;
+    if (!service || !matchId || !matchOpen) return;
+    const base = isRealtimeConfirmed(realtimeStatus) ? HEALTHY_MATCH_POLL_MS : MATCH_POLL_MS;
+    const delay = pollDelayMs(base, state.failures, retryAfterSeconds);
     const id = setTimeout(async () => {
       try {
-        await guard.read(
-          () => measured(() => service.getMatch(matchId), (v) => (v.status === "ok" ? v.match.serverNow : null)),
-          (r) => {
-            if (r.ok && r.value.status === "ok") {
-              dispatch({ type: "match_updated", match: r.value.match });
-              dispatch({ type: "succeeded" });
-            } else if (r.ok) {
-              dispatch({ type: "back_to_lobby", fromMatchId: matchId });
-            } else {
-              dispatch({ type: "failed", error: r.error });
-            }
-          },
-        );
+        await readMatch(matchId);
       } finally {
         rearm();
       }
     }, delay);
     return () => clearTimeout(id);
-  }, [service, matchScreen, matchOpen, state.failures, retryAfterSeconds, measured, guard, rearm, pollTick]);
+  }, [service, matchId, matchOpen, realtimeStatus, state.failures, retryAfterSeconds, readMatch, rearm, pollTick]);
+
+  /**
+   * The private match channel. Open only while a non-terminal match is on screen, and closed on leave, on a terminal
+   * state and on unmount. It carries no match data: a nudge only asks for one guarded read, a confirmed (re)connect does
+   * one catch-up read, and presence is shown for information only.
+   */
+  useEffect(() => {
+    if (!realtime || !matchId || !matchSeat || !matchOpen) {
+      setRealtimeStatus("off");
+      setOpponentPresent(null);
+      return;
+    }
+    const id = matchId;
+    const nudger = createNudgeController({ read: () => readMatch(id), blocked: () => rateLimited.current });
+    const session = realtime.open({ matchId: id, seat: matchSeat }, {
+      onStatus: setRealtimeStatus,
+      onSubscribed: () => void readMatch(id),
+      onNudge: () => nudger.nudge(),
+      onPresence: setOpponentPresent,
+    });
+    realtimeSession.current = session;
+    return () => {
+      session.close();
+      nudger.dispose();
+      if (realtimeSession.current === session) realtimeSession.current = null;
+      setRealtimeStatus("off");
+      setOpponentPresent(null);
+    };
+  }, [realtime, matchId, matchSeat, matchOpen, readMatch]);
 
   latest.current = { match: matchScreen, phase: phaseNow };
   screenKind.current = state.screen.kind;
+  rateLimited.current = retryAfterSeconds > 0;
 
   const refreshHistory = useCallback(async () => {
     if (!service) return;
@@ -214,6 +271,7 @@ export function useMultiplayer(service: MultiplayerService | null) {
     try {
       const r = await service.leaveMatch(match.matchId);
       if (r.ok && r.value.status !== "not_participant") {
+        realtimeSession.current?.poke();
         guard.supersede();
         dispatch({ type: "match_updated", match: r.value.match });
         dispatch({ type: "succeeded" });
@@ -273,6 +331,7 @@ export function useMultiplayer(service: MultiplayerService | null) {
     });
     if (outcome.kind === "in_flight" || outcome.kind === "not_allowed") return;
     if (outcome.kind === "recorded") {
+      realtimeSession.current?.poke();
       guard.supersede();
       dispatch({ type: "match_updated", match: outcome.match });
       dispatch({ type: "succeeded" });
@@ -307,5 +366,8 @@ export function useMultiplayer(service: MultiplayerService | null) {
     submitNotice,
     countRecovered,
     refreshHistory,
+    /** Informational only. Never used to decide a result, a forfeit or a submission. */
+    realtimeStatus,
+    opponentPresent,
   };
 }

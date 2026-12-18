@@ -17,6 +17,8 @@ interface Props {
   notice: SubmitNotice | null;
   /** The page was reloaded mid-match, so the count restarted at 0 without the player entering it. */
   recovered: boolean;
+  /** Opponent connection, for information only. Null means unknown, and nothing is shown. Never affects the result. */
+  opponentPresent?: boolean | null;
 }
 
 const NOTICE_TONE: Record<SubmitNotice["tone"], string> = {
@@ -33,7 +35,7 @@ const secondary = `${button} border border-[var(--mp-line)] bg-[var(--mp-surface
  * The match screen. Scores here are the player's OWN self-reported count: it is not verified, and it is not an accepted
  * server score. The shared bar shows accepted scores only, so it stays pending until the server decides the match.
  */
-export function MatchPanel({ match, phase, tally, onTally, onSubmit, onLeave, inFlight, notice, recovered }: Props) {
+export function MatchPanel({ match, phase, tally, onTally, onSubmit, onLeave, inFlight, notice, recovered, opponentPresent = null }: Props) {
   const raceOpen = phase.kind === "active";
   const submit = submitControl(phase, tally, inFlight);
   const canSubmit = submit.visible;
@@ -68,6 +70,11 @@ export function MatchPanel({ match, phase, tally, onTally, onSubmit, onLeave, in
         <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-[var(--mp-muted)]">{match.source === "challenge" ? "Friend match" : "Quick Play"} · vs {match.opponentName}</p>
         <h2 className="mt-1 text-xl font-semibold">{headline}</h2>
         <p className="mt-1 text-sm text-[var(--mp-muted)]">{detail}</p>
+        {opponentPresent !== null && (
+          <p data-testid="opponent-presence" className="mt-2 text-xs text-[var(--mp-muted)]">
+            {opponentPresent ? `${match.opponentName} is connected` : `${match.opponentName} is not connected right now`}
+          </p>
+        )}
       </header>
 
       <div className="rounded-xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-6 text-center" data-testid="phase-clock">
