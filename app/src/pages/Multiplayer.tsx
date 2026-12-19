@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/useAuth.ts";
 import { getSupabaseClient } from "../auth/supabaseClient.ts";
@@ -13,6 +13,11 @@ import { useFriends } from "../multiplayer/useFriends.ts";
 import { createSupabaseRealtimeAdapter } from "../multiplayer/realtime-supabase.ts";
 import type { RealtimeAdapter } from "../multiplayer/realtime-core.ts";
 import { useMultiplayer } from "../multiplayer/useMultiplayer.ts";
+import { createBrowserMatchCamera, type BrowserMatchCamera } from "../multiplayer/match-camera-runtime.ts";
+import type { MatchCameraPort } from "../multiplayer/match-camera.ts";
+import { UNSUPPORTED_VIEW } from "../multiplayer/camera-status.ts";
+import { useCameraView } from "../multiplayer/useMatchCamera.ts";
+import { CameraSearchNote } from "../components/multiplayer/MatchCameraView.tsx";
 
 /**
  * Multiplayer: Quick Play (M1) and friend challenges (M2). Every state shown comes from the existing M1 RPCs through the service. Casual and
@@ -75,8 +80,21 @@ interface SignedInProps {
   userId: string;
 }
 
+/** Where no camera can exist (no document): nothing is counted and nothing can be submitted. The page is still camera-only. */
+const NO_CAMERA: MatchCameraPort = {
+  prepare() {}, expectMatch() {}, releaseIfUnbound() {}, bind() {}, lock() {}, release() {}, submissionCount: () => null,
+};
+
 function SignedInMultiplayer({ service, friends: friendsService, profiles, realtime, userId }: SignedInProps) {
-  const mp = useMultiplayer(service, realtime);
+  // One camera for this page. Its server clock is the same one the match uses (assigned right after the hook below).
+  const serverNowRef = useRef<() => number>(() => Date.now());
+  const [cam] = useState<BrowserMatchCamera | null>(() =>
+    typeof document === "undefined" ? null : createBrowserMatchCamera({ serverNow: () => serverNowRef.current() }));
+  useEffect(() => (cam ? cam.attach() : undefined), [cam]); // leaving the page releases the camera and the model
+  const cameraView = useCameraView(cam ? cam.camera : null, UNSUPPORTED_VIEW);
+  const port: MatchCameraPort = cam ? cam.camera : NO_CAMERA;
+  const mp = useMultiplayer(service, realtime, port);
+  serverNowRef.current = mp.serverNowMs;
   const friends = useFriends({
     service: friendsService,
     profiles,
@@ -85,6 +103,11 @@ function SignedInMultiplayer({ service, friends: friendsService, profiles, realt
     onMatch: mp.enterMatch,
     onMatchMayExist: () => void mp.checkForMatch(),
   });
+  // Accept is a click: camera setup starts now, before the match exists. If it does not lead to a match, the camera is released.
+  const accept = (id: string) => {
+    port.prepare();
+    void Promise.resolve(friends.respond(id, true)).finally(() => port.releaseIfUnbound());
+  };
   const { state, phase, history, historyError, tally, setTally } = mp;
   const screen = state.screen;
   const serverNow = mp.serverNowMs();
@@ -94,13 +117,18 @@ function SignedInMultiplayer({ service, friends: friendsService, profiles, realt
     body = (
       <div className="space-y-6">
         <LobbyPanel onStart={() => void mp.start()} busy={state.busy} />
-        <FriendsSection friends={friends} />
+        <FriendsSection friends={friends} onAccept={accept} />
         <HistoryList items={history} error={historyError} />
       </div>
     );
   } else if (screen.kind === "searching") {
     const secondsLeft = Math.max(0, Math.ceil((Date.parse(screen.queueExpiresAt) - serverNow) / 1000));
-    body = <SearchingPanel secondsLeft={secondsLeft} onCancel={() => void mp.leaveQueue()} busy={state.busy} />;
+    body = (
+      <div className="space-y-4">
+        <SearchingPanel secondsLeft={secondsLeft} onCancel={() => void mp.leaveQueue()} busy={state.busy} />
+        <CameraSearchNote host={cam ? cam.host : null} view={cameraView} />
+      </div>
+    );
   } else if (screen.kind === "no_opponent") {
     body = <NoOpponentPanel onRetry={() => void mp.start()} busy={state.busy} />;
   } else if (phase && (phase.kind === "decided" || phase.kind === "void" || phase.kind === "cancelled")) {
@@ -118,6 +146,7 @@ function SignedInMultiplayer({ service, friends: friendsService, profiles, realt
         notice={mp.submitNotice}
         recovered={mp.countRecovered}
         opponentPresent={mp.opponentPresent}
+        camera={{ host: cam ? cam.host : null, view: cameraView, onRestart: () => cam?.camera.restart(), readDepth: cam?.camera.readDepth }}
       />
     );
   } else {
@@ -133,7 +162,7 @@ function SignedInMultiplayer({ service, friends: friendsService, profiles, realt
 }
 
 /** Username, player search and incoming/outgoing challenges. Everything shown is what the M2 RPCs returned. */
-function FriendsSection({ friends }: { friends: ReturnType<typeof useFriends> }) {
+function FriendsSection({ friends, onAccept }: { friends: ReturnType<typeof useFriends>; onAccept: (id: string) => void }) {
   const busy = friends.busyKey !== null;
   return (
     <div className="space-y-4" aria-label="Friend challenges">
@@ -141,7 +170,7 @@ function FriendsSection({ friends }: { friends: ReturnType<typeof useFriends> })
         <p className="text-xs font-semibold uppercase tracking-wide text-[var(--mp-muted)]">Friends</p>
         <h2 className="mt-1 text-xl font-semibold">Friend challenges</h2>
         <p className="mt-1 max-w-prose text-sm text-[var(--mp-muted)]">
-          Challenge a friend by username to a one-minute push-up race. Friend matches are casual and unrated, with no XP or rewards. Counts are self-reported.
+          Challenge a friend by username to a one-minute push-up race. Friend matches are casual and unrated, with no XP or rewards. Your camera counts your push-ups on your device; counts are self-reported and not verified by the server.
         </p>
       </div>
       <NoticeLine notice={friends.notice} testId="friends-notice" />
@@ -153,7 +182,7 @@ function FriendsSection({ friends }: { friends: ReturnType<typeof useFriends> })
       <ChallengeLists
         groups={friends.groups} serverNow={friends.serverNow} loaded={friends.loaded} listNotice={friends.listNotice}
         stale={friends.listStale} busy={busy} busyKey={friends.busyKey}
-        onAccept={(id) => void friends.respond(id, true)} onDecline={(id) => void friends.respond(id, false)} onCancel={(id) => void friends.cancel(id)}
+        onAccept={onAccept} onDecline={(id) => void friends.respond(id, false)} onCancel={(id) => void friends.cancel(id)}
       />
     </div>
   );

@@ -21,7 +21,7 @@ export function LobbyPanel({ onStart, busy }: { onStart: () => void; busy: boole
         <h2 className="mt-2 text-2xl font-bold">Quick Play</h2>
         <p className="mt-2 max-w-prose text-sm text-[var(--mp-muted)]">
           A one-minute push-up race against another player. You are matched automatically. Matches are casual and unrated:
-          no XP, rewards or rating changes. Counts are self-reported.
+          no XP, rewards or rating changes. Your camera counts your push-ups on your device. Counts are self-reported: the server cannot verify them.
         </p>
         <div className="mt-6">
           <button type="button" className={`${primary} w-full sm:w-auto`} onClick={onStart} disabled={busy}>

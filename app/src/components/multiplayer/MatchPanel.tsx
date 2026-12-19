@@ -3,6 +3,7 @@ import { TALLY_MAX, countEditable, leaveLabel, leaveWarning, submitControl, type
 import type { SubmitNotice } from "../../multiplayer/submit-controller.ts";
 import { SharedScoreBar } from "./SharedScoreBar.tsx";
 import { TestModeBadge } from "./TestModeBadge.tsx";
+import { CameraPanel, type CameraPanelProps } from "./MatchCameraView.tsx";
 
 interface Props {
   match: MatchView;
@@ -19,6 +20,11 @@ interface Props {
   recovered: boolean;
   /** Opponent connection, for information only. Null means unknown, and nothing is shown. Never affects the result. */
   opponentPresent?: boolean | null;
+  /**
+   * Camera mode (M5, the real page): the count comes from the camera, the manual +1/-1 controls are not rendered, and the
+   * submit button shows only a locked camera count. Absent means the manual test mode that M1 to M4 used.
+   */
+  camera?: CameraPanelProps;
 }
 
 const NOTICE_TONE: Record<SubmitNotice["tone"], string> = {
@@ -35,10 +41,14 @@ const secondary = `${button} border border-[var(--mp-line)] bg-[var(--mp-surface
  * The match screen. Scores here are the player's OWN self-reported count: it is not verified, and it is not an accepted
  * server score. The shared bar shows accepted scores only, so it stays pending until the server decides the match.
  */
-export function MatchPanel({ match, phase, tally, onTally, onSubmit, onLeave, inFlight, notice, recovered, opponentPresent = null }: Props) {
+export function MatchPanel({ match, phase, tally, onTally, onSubmit, onLeave, inFlight, notice, recovered, opponentPresent = null, camera }: Props) {
   const raceOpen = phase.kind === "active";
-  const submit = submitControl(phase, tally, inFlight);
-  const canSubmit = submit.visible;
+  const shownTally = camera ? camera.view.count : tally;
+  const submit = submitControl(phase, shownTally, inFlight);
+  const phaseAllowsSubmit = submit.visible;
+  // In camera mode there must be an honest locked camera count; otherwise nothing can be submitted.
+  const canSubmit = phaseAllowsSubmit && (!camera || camera.view.submittable);
+  const noCameraScore = !!camera && phaseAllowsSubmit && camera.view.locked && !camera.view.submittable && !camera.view.invalidated;
   const editable = countEditable(phase, inFlight);
   const warning = leaveWarning(phase);
   const awaitingOpponent = phase.kind === "submitting" && phase.submitted;
@@ -51,10 +61,14 @@ export function MatchPanel({ match, phase, tally, onTally, onSubmit, onLeave, in
     detail = "The race starts when the countdown ends.";
   } else if (phase.kind === "active") {
     headline = "Push-up race";
-    detail = "Count your reps. Your score is your own count, not verified by the server.";
+    detail = camera
+      ? "Do your push-ups in view of the camera. They are counted automatically on your device, not verified by the server."
+      : "Count your reps. Your score is your own count, not verified by the server.";
   } else if (canSubmit) {
     headline = "Submit your score";
-    detail = "The race is over. Adjust your count if you need to, then submit before the window closes, or no score is recorded for you.";
+    detail = camera
+      ? "The race is over and your camera count is locked. Submit it before the window closes, or no score is recorded for you."
+      : "The race is over. Adjust your count if you need to, then submit before the window closes, or no score is recorded for you.";
   } else if (awaitingOpponent) {
     headline = "Waiting for your opponent";
     detail = "Your score is recorded. The result appears when they submit or the window closes.";
@@ -92,7 +106,15 @@ export function MatchPanel({ match, phase, tally, onTally, onSubmit, onLeave, in
         )}
       </div>
 
-      {(raceOpen || canSubmit || phase.kind === "starting") && (
+      {camera && !match.me.submitted && (raceOpen || phase.kind === "starting" || phase.kind === "submitting" || phase.kind === "resolving") && (
+        <CameraPanel
+          {...camera}
+          recovered={recovered}
+          showCount={raceOpen || phase.kind !== "starting"}
+        />
+      )}
+
+      {!camera && (raceOpen || canSubmit || phase.kind === "starting") && (
         <div className="rounded-xl border border-[var(--mp-line)] bg-[var(--mp-surface)] p-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-[var(--mp-muted)]">Your count (self-reported)</p>
           <div className="mt-3 flex items-center justify-center gap-4">
@@ -107,6 +129,12 @@ export function MatchPanel({ match, phase, tally, onTally, onSubmit, onLeave, in
             </p>
           )}
         </div>
+      )}
+
+      {noCameraScore && (
+        <p data-testid="no-camera-score" role="status" className="text-center text-sm text-[var(--mp-danger)]">
+          The camera did not count this race, so there is no score to submit. The match is decided without a score from you.
+        </p>
       )}
 
       {canSubmit && (

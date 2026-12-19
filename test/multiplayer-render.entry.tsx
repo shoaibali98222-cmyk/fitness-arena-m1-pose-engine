@@ -355,3 +355,102 @@ test("the shared bar still shows accepted scores only: during the match the oppo
   assert.match(out, /data-testid="opponent-count"[^>]*>–</);
   assert.match(out, /Accepted scores appear when the match is decided\./);
 });
+
+// ----------------------------------------------------------------------------- M5: camera mode
+
+import { IDLE_VIEW, type CameraView } from "../app/src/multiplayer/camera-status.ts";
+
+const CAM_BASE: CameraView = { ...IDLE_VIEW, status: "counting", stage: "running", calibrated: true, boundMatchId: "m1" };
+const camProps = (over: Partial<CameraView> = {}) => ({ host: null, view: { ...CAM_BASE, ...over }, onRestart: () => {} });
+const activeMatch = () => view({ state: "active", me: { submitted: false, reps: null, forfeited: false, left: false }, result: null });
+const camPanel = (phase: Phase, over: Partial<CameraView> = {}, extra: Record<string, unknown> = {}) =>
+  html(h(MatchPanel, { match: activeMatch(), phase, tally: 99, onTally: () => {}, onSubmit: () => {}, onLeave: () => {}, ...IDLE_SUBMIT, camera: camProps(over), ...extra }));
+
+test("camera mode: no manual +1/-1 controls, and the camera count is shown, not the manual tally", () => {
+  const out = camPanel(ACTIVE, { count: 7 });
+  assert.doesNotMatch(out, /aria-label="(Add|Remove) one push-up"|>\+1<|>−1<|>-1</);
+  assert.match(out, /data-testid="camera-count"[^>]*>7</);
+  assert.doesNotMatch(out, />99</);
+  assert.match(out, /not verified/);
+  assert.doesNotMatch(out, /aria-label="Submit/);
+});
+
+test("camera mode: after the race a locked camera count is offered with one confirmation button and nothing auto-submits", () => {
+  const out = camPanel({ kind: "submitting", secondsLeft: 12 } as Phase, { status: "locked", locked: true, count: 12, submittable: true });
+  assert.match(out, /Submit 12 push-ups/);
+  assert.match(out, /Your count \(locked\)/);
+  assert.doesNotMatch(out, /Adjust your count/);
+});
+
+test("camera mode: a camera that counted nothing offers no submit button and says why", () => {
+  const out = camPanel({ kind: "submitting", secondsLeft: 12 } as Phase, { status: "locked", locked: true, count: 0, submittable: false, calibrated: false });
+  assert.doesNotMatch(out, /Submit \d+ push-up/);
+  assert.match(out, /data-testid="no-camera-score"/);
+});
+
+test("camera mode: permission and error messages are plain and a restart is offered", () => {
+  const out = camPanel(ACTIVE, { status: "error", problem: { kind: "camera", title: "Camera access was blocked", steps: ["Allow the camera in the address bar."] } });
+  assert.match(out, /Camera access was blocked/);
+  assert.match(out, /Allow the camera in the address bar\./);
+  assert.match(out, /Restart camera/);
+});
+
+test("camera mode: a backgrounded tab and a stopped stream are announced", () => {
+  assert.match(camPanel(ACTIVE, { status: "hidden" }), /tab is in the background/);
+  assert.match(camPanel(ACTIVE, { status: "interrupted", interrupt: "stream_ended" }), /camera stopped sending video/);
+});
+
+test("camera mode: after a reload the page says earlier push-ups were lost and counting restarted from zero", () => {
+  const out = camPanel(ACTIVE, { count: 0 }, { recovered: true });
+  assert.match(out, /data-testid="count-recovered"/);
+  assert.match(out, /lost/);
+  assert.match(out, /from zero/);
+  assert.doesNotMatch(out, /Set the number you actually did/);
+});
+
+test("manual mode is unchanged when no camera is given (the M1 to M4 test mode)", () => {
+  const out = html(h(MatchPanel, { match: activeMatch(), phase: ACTIVE, tally: 7, onTally: () => {}, onSubmit: () => {}, onLeave: () => {}, ...IDLE_SUBMIT }));
+  assert.match(out, /self-reported/i);
+  assert.doesNotMatch(out, /data-testid="camera-panel"/);
+});
+
+test("camera mode: an interrupted race shows a clear explanation, no counter, no restart and no Submit button", () => {
+  const out = camPanel({ kind: "submitting", secondsLeft: 12 } as Phase, { status: "locked", locked: true, calibrated: true, invalidated: true, submittable: false, count: 9 });
+  assert.match(out, /data-testid="camera-invalid"/);
+  assert.match(out, /interrupted during the race, so your count is invalid and cannot be submitted/);
+  assert.doesNotMatch(out, /Submit \d+ push-up/);
+  assert.doesNotMatch(out, /data-testid="camera-count"/);
+  assert.doesNotMatch(out, /data-testid="no-camera-score"/);
+  const mid = camPanel(ACTIVE, { status: "interrupted", interrupt: "stream_ended", invalidated: true, count: 4 });
+  assert.match(mid, /data-testid="camera-invalid"/);
+  assert.doesNotMatch(mid, /Restart camera/);
+});
+
+// ----------------------------------------------------------------------------- depth guidance bar
+
+const FAKE_HOST = { video: {}, canvas: {} } as never;
+const withDepth = (over: Partial<CameraView>, readDepth: (() => null) | null = () => null) =>
+  html(h(MatchPanel, {
+    match: activeMatch(), phase: ACTIVE, tally: 0, onTally: () => {}, onSubmit: () => {}, onLeave: () => {}, ...IDLE_SUBMIT,
+    camera: { host: FAKE_HOST, view: { ...CAM_BASE, ...over }, onRestart: () => {}, readDepth: readDepth ?? undefined },
+  }));
+
+test("camera mode: the Workout depth bar sits under the preview, beside the skeleton preview, status and counter", () => {
+  const out = withDepth({ status: "counting", count: 3 });
+  assert.match(out, /role="progressbar"/);
+  assert.match(out, /aria-label="Push-up depth"/);
+  assert.match(out, /data-testid="camera-preview"/);
+  assert.match(out, /data-testid="camera-status"/);
+  assert.match(out, /data-testid="camera-count"[^>]*>3</);
+  assert.ok(out.indexOf('data-testid="camera-preview"') < out.indexOf('aria-label="Push-up depth"'));
+  assert.ok(out.indexOf('aria-label="Push-up depth"') < out.indexOf('data-testid="camera-status"'));
+});
+
+test("camera mode: the depth bar is hidden when the count is invalid, the camera is down or locked, or no reader is given", () => {
+  assert.doesNotMatch(withDepth({ status: "counting", invalidated: true }), /aria-label="Push-up depth"/);
+  assert.doesNotMatch(withDepth({ status: "error" }), /aria-label="Push-up depth"/);
+  assert.doesNotMatch(withDepth({ status: "starting" }), /aria-label="Push-up depth"/);
+  assert.doesNotMatch(withDepth({ status: "locked", locked: true, submittable: true }), /aria-label="Push-up depth"/);
+  assert.doesNotMatch(withDepth({ status: "counting" }, null), /aria-label="Push-up depth"/);
+  assert.match(withDepth({ status: "calibrating" }), /aria-label="Push-up depth"/);
+});

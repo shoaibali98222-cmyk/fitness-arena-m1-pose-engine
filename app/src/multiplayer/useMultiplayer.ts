@@ -5,6 +5,7 @@ import { INITIAL_STATE, multiplayerReducer } from "./reducer.ts";
 import { createResponseGuard } from "./response-guard.ts";
 import type { MultiplayerService, ServiceResult } from "./service.ts";
 import { createSubmitController, submissionNotice, type SubmitNotice } from "./submit-controller.ts";
+import type { MatchCameraPort } from "./match-camera.ts";
 import {
   createNudgeController, isRealtimeConfirmed, type MatchRealtimeSession, type RealtimeAdapter, type RealtimeStatus,
 } from "./realtime-core.ts";
@@ -28,8 +29,12 @@ function terminal(kind: Phase["kind"]): boolean {
 /**
  * The Quick Play controller. It talks only to the M1 RPCs through the service and keeps every visible state in the
  * reducer. It never decides a result: the server's status and the server's match view are the only sources.
+ *
+ * With a `camera` (M5, the real page) the count comes only from the camera: manual edits are ignored here, the camera is
+ * prepared from the player's click, bound to the match, locked when the race ends, and released when the match is over.
+ * Without one (tests of the manual flow) nothing changes from M1 to M4.
  */
-export function useMultiplayer(service: MultiplayerService | null, realtime: RealtimeAdapter | null = null) {
+export function useMultiplayer(service: MultiplayerService | null, realtime: RealtimeAdapter | null = null, camera: MatchCameraPort | null = null) {
   const [state, dispatch] = useReducer(multiplayerReducer, INITIAL_STATE);
   const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>("off");
   const [opponentPresent, setOpponentPresent] = useState<boolean | null>(null);
@@ -74,13 +79,14 @@ export function useMultiplayer(service: MultiplayerService | null, realtime: Rea
 
   /** The player changing their own count. Ignored outside the editable window and while a submission is in flight. */
   const setTally = useCallback((n: number) => {
+    if (camera) return; // camera mode: the count is never typed or adjusted by hand
     const phase = latest.current.phase;
     if (!phase || !countEditable(phase, controller?.inFlight ?? false)) return;
     const v = Math.min(TALLY_MAX, Math.max(0, Math.floor(Number.isFinite(n) ? n : 0)));
     tallyRef.current = v;
     setTallyState(v);
     setCountRecovered(false);
-  }, [controller]);
+  }, [controller, camera]);
 
   /** Runs one RPC and measures the server clock from the round trip. */
   const measured = useCallback(async <T,>(run: () => Promise<ServiceResult<T>>, serverNowOf: (v: T) => string | null) => {
@@ -240,6 +246,7 @@ export function useMultiplayer(service: MultiplayerService | null, realtime: Rea
 
   const start = useCallback(async () => {
     if (!service) return;
+    camera?.prepare(); // synchronous, inside the click: camera and model setup begin before any countdown
     resetCount();
     guard.supersede();
     dispatch({ type: "start" });
@@ -249,9 +256,10 @@ export function useMultiplayer(service: MultiplayerService | null, realtime: Rea
       dispatch({ type: "joined", value: r.value });
       dispatch({ type: "succeeded" });
     } else {
+      camera?.release(); // the join failed, so no match is coming
       dispatch({ type: "failed", error: r.error });
     }
-  }, [service, measured, resetCount, guard]);
+  }, [service, measured, resetCount, guard, camera]);
 
   const leaveQueue = useCallback(async () => {
     if (!service) return;
@@ -298,10 +306,11 @@ export function useMultiplayer(service: MultiplayerService | null, realtime: Rea
   const enterMatch = useCallback((match: MatchView) => {
     const t = Date.now();
     offsetRef.current = serverOffsetMs(match.serverNow, t, t);
+    camera?.expectMatch();
     resetCount();
     guard.supersede();
     dispatch({ type: "joined", value: { status: "matched", match } });
-  }, [resetCount, guard]);
+  }, [resetCount, guard, camera]);
 
   /**
    * The other player accepted this player's challenge. Ask the server for the match it created. Only the lobby may be
@@ -324,9 +333,16 @@ export function useMultiplayer(service: MultiplayerService | null, realtime: Rea
   const submitNow = useCallback(async () => {
     const { match, phase } = latest.current;
     if (!controller || !match || !phase) return;
+    let reps = tallyRef.current;
+    if (camera) {
+      // Camera mode: only the locked camera count can be sent. No honest count means nothing is sent.
+      const locked = camera.submissionCount(match.matchId);
+      if (locked === null) return;
+      reps = locked;
+    }
     const outcome = await controller.confirm({
       matchId: match.matchId,
-      reps: tallyRef.current,
+      reps,
       allowed: phase.kind === "submitting" && !phase.submitted,
     });
     if (outcome.kind === "in_flight" || outcome.kind === "not_allowed") return;
@@ -345,7 +361,26 @@ export function useMultiplayer(service: MultiplayerService | null, realtime: Rea
     // The notice is about the match that was submitted to. If the player has moved on, it is not shown on another screen.
     if (latest.current.match?.matchId !== match.matchId) return;
     setSubmitNotice(submissionNotice(outcome));
-  }, [controller, guard]);
+  }, [controller, guard, camera]);
+
+  // Camera lifetime. Bound to the open match, locked when the race is over, released when the match is over or left.
+  // A search keeps a prepared camera; every other screen releases it.
+  const matchStartsAt = matchScreen?.startsAt ?? null;
+  const matchEndsAt = matchScreen?.endsAt ?? null;
+  const screenKindNow = state.screen.kind;
+  useEffect(() => {
+    if (!camera) return;
+    if (matchId && matchOpen && matchStartsAt && matchEndsAt) {
+      camera.bind({ matchId, startsAtMs: Date.parse(matchStartsAt), endsAtMs: Date.parse(matchEndsAt) });
+    } else if (screenKindNow !== "searching") {
+      camera.release();
+    }
+  }, [camera, matchId, matchOpen, matchStartsAt, matchEndsAt, screenKindNow]);
+
+  const raceOver = matchId !== null && phaseNow !== null && phaseNow.kind !== "starting" && phaseNow.kind !== "active";
+  useEffect(() => {
+    if (camera && raceOver) camera.lock();
+  }, [camera, raceOver, matchId]);
 
   return {
     state,
