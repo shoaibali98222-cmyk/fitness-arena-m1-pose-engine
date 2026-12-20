@@ -36,7 +36,10 @@ export interface FrameInfo {
 }
 
 export interface FrameSession {
-  /** Starts engine calibration. Called exactly once per run. */
+  /**
+   * Arms the run. Called exactly once per run, when the frame loop begins. In the browser the session starts the M1 engine's
+   * calibration on the first frame where the player is positioned and tracked (calibration-gate.ts), not at this call.
+   */
   start(): void;
   handle(raw: PoseResultLike | null | undefined, tsMs: number, size: { width: number; height: number }): FrameInfo;
 }
@@ -306,7 +309,7 @@ export class MatchCamera<C, M> implements MatchCameraPort {
   private beginLoop(camera: C, model: M): LoopHandle {
     const run = ++this.runId;
     const session = this.deps.createSession();
-    session.start(); // M1 calibration begins, exactly once for this run
+    session.start(); // arms this run; M1 calibration begins once the player is positioned (see FrameSession.start)
     this.session = session;
     const loop = this.deps.startLoop(camera, model, {
       onFrame: (raw, ts, size) => this.onFrame(run, session, raw, ts, size),

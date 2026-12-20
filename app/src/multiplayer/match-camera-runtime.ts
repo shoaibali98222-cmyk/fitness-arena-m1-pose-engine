@@ -14,6 +14,8 @@ import { drawSkeleton, describeLiveProblem, waitForVideoData } from "../workout/
 import { createSharedResource } from "../workout/sharedResource.ts";
 import { DepthTracker } from "../workout/depthMeter.ts";
 import { MatchCamera, type FrameSession } from "./match-camera.ts";
+import { createGatedSession } from "./calibration-gate.ts";
+import { createPositionCheck } from "./position-check.ts";
 
 export interface CameraHost {
   video: HTMLVideoElement;
@@ -27,8 +29,11 @@ export interface BrowserMatchCamera {
   attach(): () => void;
 }
 
-/** One M1 session per run, default engine configuration. */
-export function createM1FrameSession(): FrameSession {
+/**
+ * One run's engine session: one M1 PushUpSession with the default engine configuration. Unchanged. It is created and started
+ * by the calibration gate, not at camera start.
+ */
+function createM1EngineSession(): FrameSession {
   const s = new PushUpSession();
   const depth = new DepthTracker(); // Workout's own tracker, one per run, reading the engine's result only
   return {
@@ -44,6 +49,23 @@ export function createM1FrameSession(): FrameSession {
       };
     },
   };
+}
+
+/**
+ * One run's frame session. Like the Workout, calibration begins only once the player is framed and tracked well: frames go to
+ * the Workout's own framing rules and an unstarted M1 preview session until then (and the player sees the Workout's guidance),
+ * and the engine session above is created and started on the first positioned frame. See calibration-gate.ts.
+ */
+export function createM1FrameSession(): FrameSession {
+  const preview = new PushUpSession(); // never started, never counts: tracking only, as in the Workout's live check
+  return createGatedSession({
+    checkPosition: createPositionCheck({
+      preview: (raw, ts, size) => preview.handleResult(raw, ts, size),
+      landmarksOf: (raw, ts, size) => (raw ? toPoseFrame(raw, ts, size).landmarks : null),
+      trackingLabel,
+    }),
+    createEngine: createM1EngineSession,
+  });
 }
 
 export function createBrowserMatchCamera(opts: { serverNow: () => number }): BrowserMatchCamera {

@@ -10,7 +10,7 @@ import { INVALID_NOTICE } from "../app/src/multiplayer/camera-status.ts";
 import { cameraNotice, canRestartCamera, depthMeterPhase, IDLE_VIEW, RELOAD_NOTICE } from "../app/src/multiplayer/camera-status.ts";
 import { createSubmitController } from "../app/src/multiplayer/submit-controller.ts";
 import { DepthTracker, depthDisplay, STALE_MS, type DepthView } from "../app/src/workout/depthMeter.ts";
-import { buildSession } from "./synth.ts";
+import { buildSession, makeFrame, rng } from "./synth.ts";
 import { asMediaPipeResult } from "./helpers.ts";
 
 const EPOCH = 1_700_000_000_000; // server time = EPOCH + performance clock
@@ -637,6 +637,28 @@ test("the invalid flag is cleared only when the session is disposed, so the next
   assert.equal(r.cam.getView().invalidated, false);
 });
 
+
+// ---------------------------------------------------------------------------------------------- stuck-calibration path
+
+test("a framed player who stands first and then gets into the top position still calibrates, and is told what to fix meanwhile", () => {
+  // The reported path: the player is in view and tracked while still standing (hips far below the shoulders), then gets into the
+  // top push-up position. M1's own plank rule must not be bypassed, and it must not leave the player stuck either.
+  const mine = createM1FrameSession();
+  mine.start();
+  const rand = rng(3);
+  const dt = 1000 / 17;
+  let calibratedAt: number | null = null;
+  const hints = new Set<string>();
+  for (let t = dt; t <= 9000; t += dt) {
+    const standing = t <= 3000;
+    const info = mine.handle(asMediaPipeResult(makeFrame(t, 0, { hipDropSw: standing ? 1.2 : 0.1 }, rand)), t, SIZE);
+    if (info.hint) hints.add(info.hint);
+    if (info.calibrated && calibratedAt === null) calibratedAt = t;
+  }
+  assert.ok(calibratedAt !== null, "calibration completes once the player is in the top position");
+  assert.ok(calibratedAt! >= 3000, "it does not calibrate from the standing frames");
+  assert.ok(hints.has("Get into the top push-up position with the phone in front of you. Standing up won't calibrate."), "standing shows M1's guidance");
+});
 
 // ---------------------------------------------------------------------------------------------- depth guidance bar
 
