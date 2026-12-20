@@ -41,7 +41,7 @@ done
 
 # The exit status of each verifier is captured directly (never through a pipeline), because with `set -o pipefail`
 # a trailing `|| true` would overwrite PIPESTATUS and make a failing verifier look like a pass.
-for v in workout_submission_validation_verify standard_rewards_verify multiplayer_quick_play_verify multiplayer_friend_challenges_verify; do
+for v in workout_submission_validation_verify standard_rewards_verify multiplayer_quick_play_verify multiplayer_friend_challenges_verify weekly_leaderboard_verify; do
   echo "== $v"
   rc=0
   # psql prints RAISE NOTICE lines on stderr. A non-zero exit (any FAIL / ERROR) fails the run.

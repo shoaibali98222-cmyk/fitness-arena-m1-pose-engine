@@ -1,5 +1,6 @@
-import type { LeaderboardEntry, PositionInfo, RankingsResult, RatingPoint, RatingState, UnavailableReason } from "./types.ts";
+import type { LeaderboardEntry, PositionInfo, RankingsResult, RatingPoint, RatingState, UnavailableReason, WeekBounds } from "./types.ts";
 import { LEAGUE_NAMES } from "./types.ts";
+import { WEEK_RULE_TEXT, describeServerWeek } from "./weekWindow.ts";
 
 /**
  * Pure view-model for the Rankings page. It maps service results to what the page shows, and holds all of the
@@ -10,6 +11,8 @@ export const REASON_COPY: Record<UnavailableReason, string> = {
   no_backend: "Global rankings need a connected server.",
   no_competitive_results: "Players stay unranked until they complete rated multiplayer matches.",
   no_validated_records: "Weekly push-up rankings open once workout counting is validated.",
+  sign_in_required: "Sign in to see the weekly push-up leaderboard.",
+  no_friend_system: "Friends rankings need a real friend system, which Fitness Arena does not have yet. Challenging someone does not make them a friend.",
 };
 
 export function reasonText(reasons: readonly UnavailableReason[]): string[] {
@@ -32,6 +35,14 @@ export function panelOf<T>(result: RankingsResult<T> | null): Panel<T> {
     case "unavailable": return { kind: "unavailable", lines: reasonText(result.reasons) };
     case "error": return { kind: "error", message: result.message };
   }
+}
+
+/**
+ * The line under the weekly board's title. Exact dates appear ONLY from a ready window that the server reported;
+ * in every other state (loading, error, unavailable, session still being checked) it is the rule, with no dates.
+ */
+export function weekSubtitle(window: Panel<WeekBounds>, checking: boolean): string {
+  return !checking && window.kind === "ready" ? describeServerWeek(window.data) : WEEK_RULE_TEXT;
 }
 
 export interface LadderRow {

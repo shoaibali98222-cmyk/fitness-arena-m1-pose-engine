@@ -10,7 +10,15 @@ export type RankMetric = "rating" | "weekly_reps";
 export type RankScope = "friends" | "global";
 
 /** Why a ranking cannot be shown. Each reason has user-facing copy in rankingsView.ts. */
-export type UnavailableReason = "no_accounts" | "no_backend" | "no_competitive_results" | "no_validated_records";
+export type UnavailableReason =
+  | "no_accounts"
+  | "no_backend"
+  | "no_competitive_results"
+  | "no_validated_records"
+  /** The weekly leaderboard is server-side and needs a signed-in account. */
+  | "sign_in_required"
+  /** There is no real friend relationship system. Challenge recipients are not friends. */
+  | "no_friend_system";
 
 export type RankingsResult<T> =
   | { status: "ok"; data: T }
@@ -39,6 +47,12 @@ export interface LeaderboardEntry {
   /** Change since the previous period, or null when unknown. */
   change: number | null;
   isSelf: boolean;
+}
+
+/** The week the SERVER used for a weekly board: UTC ISO strings, Monday 00:00:00Z up to (not including) the next Monday. */
+export interface WeekBounds {
+  start: string;
+  end: string;
 }
 
 export interface PositionInfo {
