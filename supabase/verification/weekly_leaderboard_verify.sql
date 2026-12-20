@@ -4,8 +4,8 @@
 -- THROWAWAY LOCAL cluster (run by supabase/verification/local/run_local.sh), or the dedicated STAGING project.
 -- One transaction that ends in ROLLBACK: it leaves no data behind. It creates fixture auth.users rows with
 -- throwaway ids. For the historical scenarios it temporarily disables the user triggers of
--- public.workout_submissions (owner rights, this transaction only, as standard_rewards_verify.sql does); the
--- real validator path is exercised separately in PART 5 with the triggers enabled. Any FAIL raises an exception.
+-- public.workout_submissions (owner rights, this transaction only, as standard_rewards_verify.sql does);
+-- the real validator path is exercised separately in PART 5 with the triggers enabled. Any FAIL raises an exception.
 --
 -- Calculation scenarios use a FIXED week in 2031 so they are deterministic on any run date and cannot collide with
 -- real data in Staging. Scenarios that need the CURRENT week (the client RPC) assert only on this transaction's
@@ -113,7 +113,7 @@ $f$;
 -- -----------------------------------------------------------------------------
 DO $cat$
 DECLARE
-  f oid; r text; v_pol text; v_src text; tok text;
+  f oid; r text; v_src text; tok text;
 BEGIN
   -- W1.1 all four objects exist; every one has an empty search_path; the RPC is SECURITY DEFINER.
   FOREACH f IN ARRAY ARRAY['public.weekly_pushup_week_bounds(timestamptz)'::regprocedure::oid,
@@ -148,11 +148,16 @@ BEGIN
   PERFORM pg_temp.check_('W1.2', has_function_privilege('authenticated', 'public.get_weekly_pushup_leaderboard(integer)', 'EXECUTE'),
                          'only the RPC is executable by authenticated; anon, service_role and PUBLIC execute nothing');
 
-  -- W1.3 the migration did not open the workout table or the profiles table to other users.
-  SELECT string_agg(policyname, ' | ' ORDER BY policyname) INTO v_pol FROM pg_policies
-   WHERE schemaname = 'public' AND tablename = 'workout_submissions';
-  PERFORM pg_temp.check_('W1.3a', v_pol = 'Users can read own submissions | Users can submit pending workouts',
-                         'workout_submissions still has exactly its two original policies: ' || v_pol);
+  -- W1.3a: check RLS is enabled, without assuming policy names or a fixed policy count.
+  -- W5.08 separately verifies that authenticated users cannot read other users' rows.
+  PERFORM pg_temp.check_('W1.3a',
+    (SELECT count(*) = 2 AND bool_and(c.relrowsecurity)
+       FROM pg_class c
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public'
+        AND c.relname IN ('workout_submissions', 'profiles')),
+    'RLS is enabled on both workout_submissions and profiles');
+
   PERFORM pg_temp.check_('W1.3b', NOT has_table_privilege('anon', 'public.workout_submissions', 'SELECT')
                                   AND NOT has_table_privilege('anon', 'public.profiles', 'SELECT'),
                          'anon still reads neither workout_submissions nor profiles');
@@ -199,10 +204,10 @@ BEGIN
   -- on a Monday at 00:00 UTC, in every zone, across US and EU clock changes.
   FOREACH tz IN ARRAY ARRAY['UTC', 'America/New_York', 'Asia/Kolkata', 'Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Australia/Lord_Howe'] LOOP
     PERFORM set_config('TimeZone', tz, true);
-    FOREACH at_ IN ARRAY ARRAY['2027-03-10 12:00:00+00'::timestamptz,   -- US spring forward (14 Mar 2027)
-                               '2027-03-24 12:00:00+00',                -- EU spring forward (28 Mar 2027)
-                               '2026-10-30 12:00:00+00',                -- US fall back (1 Nov 2026)
-                               '2026-10-27 12:00:00+00'] LOOP           -- EU fall back (25 Oct 2026)
+    FOREACH at_ IN ARRAY ARRAY['2027-03-10 12:00:00+00'::timestamptz,
+                               '2027-03-24 12:00:00+00',
+                               '2026-10-30 12:00:00+00',
+                               '2026-10-27 12:00:00+00'] LOOP
       SELECT * INTO b FROM public.weekly_pushup_week_bounds(at_);
       IF b.out_week_end - b.out_week_start <> interval '168 hours'
          OR extract(isodow FROM b.out_week_start AT TIME ZONE 'UTC') <> 1
@@ -261,7 +266,7 @@ BEGIN
   PERFORM pg_temp.seed(pg_temp.u(3), 50, w.ws + interval '2 days 10 hours');
   -- u4: the leader with 70.
   PERFORM pg_temp.seed(pg_temp.u(4), 70, w.ws + interval '3 days');
-  -- u5: workouts that sit just OUTSIDE the window on both sides (previous week's last instant, next week's first).
+  -- u5: workouts that sit just OUTSIDE the window on both sides.
   PERFORM pg_temp.seed(pg_temp.u(5), 99, w.ws - interval '1 microsecond');
   PERFORM pg_temp.seed(pg_temp.u(5), 98, w.we);
   -- u6: workouts exactly AT the first instant and one microsecond before the last instant: both inside.
@@ -270,7 +275,7 @@ BEGIN
   -- u7: only rejected and pending rows.
   PERFORM pg_temp.seed(pg_temp.u(7), 60, w.ws + interval '1 day', 'rejected');
   PERFORM pg_temp.seed(pg_temp.u(7), 61, w.ws + interval '1 day 2 hours', 'pending');
-  -- Multiplayer: a decided match this week where u1 scored 90 and u8 scored 99. Neither may enter the board.
+  -- Multiplayer scores must never enter this board.
   INSERT INTO public.matches (id, source, state, created_at, countdown_seconds, match_seconds, submit_grace_seconds,
                               starts_at, ends_at, submit_deadline, end_reason, winner_seat, is_draw, finalized_at)
   VALUES ('20000000-0000-4000-8000-000000000001', 'quick_play', 'decided', w.ws + interval '4 days', 5, 60, 15,
@@ -285,7 +290,7 @@ ALTER TABLE public.workout_submissions ENABLE TRIGGER USER;
 
 DO $calc$
 DECLARE
-  w record; ord uuid[]; before_total bigint; ok boolean; st text; n bigint;
+  w record; ord uuid[]; before_total bigint; ok boolean; n bigint;
 BEGIN
   SELECT * INTO w FROM fx;
   ord := pg_temp.order_at(w.at_);
@@ -293,11 +298,11 @@ BEGIN
   PERFORM pg_temp.check_('W3.01', pg_temp.reps_of(pg_temp.u(1), w.at_) = 50 AND pg_temp.reps_of(pg_temp.u(4), w.at_) = 70,
                          'accepted Standard workouts are summed per athlete (30 + 20 = 50; 70)');
   PERFORM pg_temp.check_('W3.02', pg_temp.reps_of(pg_temp.u(1), w.at_) = 50,
-                         'a rejected 500-rep submission adds nothing to the total');
+                         'a rejected 500-rep submission adds nothing');
   PERFORM pg_temp.check_('W3.03', pg_temp.reps_of(pg_temp.u(1), w.at_) = 50 AND NOT (pg_temp.u(7) = ANY (ord)),
-                         'a pending 400-rep submission adds nothing; an athlete with only rejected or pending rows is not listed');
+                         'a pending submission adds nothing; an athlete with only rejected or pending rows is not listed');
 
-  -- W3.04 Beta cannot exist as a server row: only exercise = push_up is storable and no column can mark a Beta row.
+  -- W3.04 Beta cannot exist as a server row.
   ok := false;
   BEGIN
     INSERT INTO public.workout_submissions (user_id, client_session_id, exercise, reps, duration_seconds, started_at, completed_at, status)
@@ -311,9 +316,9 @@ BEGIN
 
   PERFORM pg_temp.check_('W3.05', NOT (pg_temp.u(8) = ANY (ord)) AND pg_temp.reps_of(pg_temp.u(1), w.at_) = 50
                                   AND EXISTS (SELECT 1 FROM public.match_participants WHERE reps = 90 AND user_id = pg_temp.u(1)),
-                         'Multiplayer scores (u1: 90, u8: 99) are not counted: u8 is absent and u1 stays at 50');
+                         'Multiplayer scores are not counted: u8 is absent and u1 stays at 50');
 
-  -- W3.06 the same session cannot be stored twice, so it cannot be counted twice.
+  -- W3.06 the same session cannot be stored twice.
   before_total := pg_temp.reps_of(pg_temp.u(1), w.at_);
   ok := false;
   BEGIN
@@ -321,32 +326,31 @@ BEGIN
   EXCEPTION WHEN unique_violation THEN ok := true;
   END;
   PERFORM pg_temp.check_('W3.06', ok AND pg_temp.reps_of(pg_temp.u(1), w.at_) = before_total,
-                         'a second row for the same client session is refused (unique_violation) and the total is unchanged');
+                         'a second row for the same client session is refused and the total is unchanged');
 
   PERFORM pg_temp.check_('W3.07a', NOT (pg_temp.u(5) = ANY (ord)),
-                         'workouts at the last microsecond of the previous week and at the first instant of the next week are excluded');
+                         'workouts outside the week are excluded');
   PERFORM pg_temp.check_('W3.07b', pg_temp.reps_of(pg_temp.u(6), w.at_) = 15,
-                         'workouts at the first instant and the last microsecond of the week are both included (half-open window)');
+                         'workouts at the first instant and the last microsecond of the week are included');
 
   PERFORM pg_temp.check_('W3.08', ord = ARRAY[pg_temp.u(4), pg_temp.u(1), pg_temp.u(2), pg_temp.u(3), pg_temp.u(6)],
                          'ranking is by weekly total, highest first: 70, 50, 50, 50, 15');
   PERFORM pg_temp.check_('W3.09a', array_position(ord, pg_temp.u(1)) < array_position(ord, pg_temp.u(2)),
-                         'tie on 50: the athlete whose last workout was completed earlier (u1, Tuesday) ranks above u2 (Wednesday)');
+                         'tie on 50: the athlete whose last workout was completed earlier ranks above u2');
   PERFORM pg_temp.check_('W3.09b', array_position(ord, pg_temp.u(2)) < array_position(ord, pg_temp.u(3)),
-                         'tie on total AND completion time: the lower user id ranks first, so the order is fully deterministic');
+                         'tie on total and completion time: the lower user id ranks first');
   SELECT count(*), count(DISTINCT out_rank) INTO n, before_total FROM public.weekly_pushup_ranking(w.at_);
   PERFORM pg_temp.check_('W3.10', n = 5 AND before_total = 5 AND (SELECT max(out_rank) FROM public.weekly_pushup_ranking(w.at_)) = 5,
                          'five athletes, five distinct ranks 1..5: no shared ranks');
   PERFORM pg_temp.check_('W3.10b', pg_temp.order_at(w.at_) = ord,
-                         'the same inputs give the same order on a second call (deterministic)');
+                         'the same inputs give the same order on a second call');
 
-  -- W3.11 the empty leaderboard: a week with no qualifying workouts.
   PERFORM pg_temp.check_('W3.11a', cardinality(pg_temp.order_at('2035-06-06 12:00:00+00')) = 0,
                          'a week with no accepted workouts ranks nobody');
   PERFORM pg_temp.check_('W3.11b', public.weekly_pushup_leaderboard_at(pg_temp.u(1), '2035-06-06 12:00:00+00', 50)
                                    @> '{"status":"ok","total_athletes":0,"entries":[],"me":null}'::jsonb
                                    AND (public.weekly_pushup_leaderboard_at(pg_temp.u(1), '2035-06-06 12:00:00+00', 50) -> 'me') = 'null'::jsonb,
-                         'the empty leaderboard is a normal ok answer: zero athletes, an empty list and a null position');
+                         'the empty leaderboard is a normal ok answer');
 END $calc$;
 
 
@@ -361,16 +365,16 @@ BEGIN
   j := public.weekly_pushup_leaderboard_at(pg_temp.u(1), w.at_, 50);
 
   PERFORM pg_temp.check_('W4.01a', pg_temp.keys_of(j) = 'entries,limit,me,server_now,status,total_athletes,week_end,week_start',
-                         'the answer has exactly the documented top-level fields: ' || pg_temp.keys_of(j));
+                         'the answer has exactly the documented top-level fields');
   PERFORM pg_temp.check_('W4.01b', (SELECT bool_and(pg_temp.keys_of(e) = 'is_self,name,rank,reps') FROM jsonb_array_elements(j -> 'entries') e)
                                    AND pg_temp.keys_of(j -> 'me') = 'rank,reps',
                          'each entry has only rank, name, reps and is_self; the position has only rank and reps');
   PERFORM pg_temp.check_('W4.02', j ->> 'week_start' = '2031-03-10T00:00:00Z' AND j ->> 'week_end' = '2031-03-17T00:00:00Z'
                                   AND j ->> 'server_now' = '2031-03-12T12:00:00Z',
-                         'the window is returned as explicit UTC ISO strings (' || (j ->> 'week_start') || ' .. ' || (j ->> 'week_end') || ')');
+                         'the window is returned as explicit UTC ISO strings');
   PERFORM pg_temp.check_('W4.03', (SELECT array_agg(e ->> 'name' ORDER BY (e ->> 'rank')::int) FROM jsonb_array_elements(j -> 'entries') e)
                                   = ARRAY['delta_4', 'alpha_1', 'bravo_2', 'Athlete', 'foxtrot_6'],
-                         'names are public handles; an athlete without a handle is the fixed word Athlete');
+                         'names are public handles; an athlete without a handle is Athlete');
   PERFORM pg_temp.check_('W4.04a', (SELECT count(*) FROM jsonb_array_elements(j -> 'entries') e WHERE (e ->> 'is_self')::boolean) = 1
                                    AND (SELECT (e ->> 'name') FROM jsonb_array_elements(j -> 'entries') e WHERE (e ->> 'is_self')::boolean) = 'alpha_1',
                          'exactly the caller''s own row is flagged is_self');
@@ -384,21 +388,21 @@ BEGIN
       IF position(lower(bad) IN lower(txt)) > 0 THEN RAISE EXCEPTION 'FAIL W4.05: the answer contains "%"', bad; END IF;
     END LOOP;
   END LOOP;
-  PERFORM pg_temp.check_('W4.05', true, 'no user id, email or display name appears in the answer, for any of 12 callers');
+  PERFORM pg_temp.check_('W4.05', true, 'no user id, email or display name appears in the answer');
 
   -- W4.06 limits and the caller's position outside the visible rows.
   j2 := public.weekly_pushup_leaderboard_at(pg_temp.u(6), w.at_, 2);
   PERFORM pg_temp.check_('W4.06a', jsonb_array_length(j2 -> 'entries') = 2 AND (j2 ->> 'total_athletes')::int = 5
                                    AND (j2 -> 'me') = '{"rank":5,"reps":15}'::jsonb
                                    AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(j2 -> 'entries') e WHERE (e ->> 'is_self')::boolean),
-                         'with a limit of 2 the caller ranked 5th still gets their own position (rank 5, 15 reps)');
+                         'with a limit of 2 the caller ranked 5th still gets their own position');
   PERFORM pg_temp.check_('W4.06b', jsonb_array_length(public.weekly_pushup_leaderboard_at(pg_temp.u(1), w.at_, 0) -> 'entries') = 1
                                    AND (public.weekly_pushup_leaderboard_at(pg_temp.u(1), w.at_, -5) ->> 'limit')::int = 1
                                    AND (public.weekly_pushup_leaderboard_at(pg_temp.u(1), w.at_, 100000) ->> 'limit')::int = 100
                                    AND (public.weekly_pushup_leaderboard_at(pg_temp.u(1), w.at_, NULL) ->> 'limit')::int = 50,
                          'the row limit is clamped to 1..100 and defaults to 50');
 
-  -- W4.07 a caller with no qualifying workouts: no position, nobody flagged as them.
+  -- W4.07 a caller with no qualifying workouts.
   j2 := public.weekly_pushup_leaderboard_at(pg_temp.u(7), w.at_, 50);
   PERFORM pg_temp.check_('W4.07', (j2 -> 'me') = 'null'::jsonb
                                   AND jsonb_array_length(j2 -> 'entries') = 5
@@ -418,14 +422,31 @@ END $json$;
 -- -----------------------------------------------------------------------------
 DO $rpc$
 DECLARE
-  v_ws timestamptz; v_we timestamptz; j jsonb; j2 jsonb; st text; n integer;
-  a uuid := pg_temp.u(10); b uuid := pg_temp.u(11); c uuid := pg_temp.u(12);
+  v_ws timestamptz;
+  v_we timestamptz;
+  v_completed timestamptz;
+  j jsonb;
+  j2 jsonb;
+  st text;
+  a uuid := pg_temp.u(10);
+  b uuid := pg_temp.u(11);
+  c uuid := pg_temp.u(12);
   v_empty boolean;
 BEGIN
-  SELECT out_week_start, out_week_end INTO v_ws, v_we FROM public.weekly_pushup_week_bounds(now());
+  SELECT out_week_start, out_week_end INTO v_ws, v_we
+    FROM public.weekly_pushup_week_bounds(now());
+
+  -- Choose a completion instant that is ALWAYS inside the current UTC week.
+  -- On Monday's first minutes, use week_start + 1 second. This is only 1 second
+  -- in the future, within the validator's documented 5-minute clock-skew allowance.
+  -- Otherwise use a completion time 9 minutes in the past.
+  -- A 60-second workout ending at this instant passes the validator's duration,
+  -- elapsed-time and completed-time checks.
+  v_completed := greatest(v_ws + interval '1 second', now() - interval '9 minutes');
 
   -- W5.00 an empty CURRENT week (only checkable on an otherwise empty database, such as the local cluster).
-  SELECT NOT EXISTS (SELECT 1 FROM public.workout_submissions WHERE status = 'accepted' AND completed_at >= v_ws AND completed_at < v_we) INTO v_empty;
+  SELECT NOT EXISTS (SELECT 1 FROM public.workout_submissions WHERE status = 'accepted' AND completed_at >= v_ws AND completed_at < v_we)
+    INTO v_empty;
   IF v_empty THEN
     j := pg_temp.run(c, 'SELECT public.get_weekly_pushup_leaderboard(50)');
     PERFORM pg_temp.check_('W5.00', j @> '{"status":"ok","total_athletes":0,"entries":[]}'::jsonb AND (j -> 'me') = 'null'::jsonb,
@@ -434,45 +455,51 @@ BEGIN
     RAISE NOTICE 'INFO W5.00 skipped: this database already has accepted workouts in the current week';
   END IF;
 
-  IF now() - v_ws < interval '10 minutes' THEN
-    RAISE NOTICE 'INFO W5.01-W5.05 skipped: less than 10 minutes after Monday 00:00 UTC, the fixture workouts would fall in the previous week';
-  ELSE
-    -- W5.01 a real client insert is validated by the real trigger and then counted.
-    st := pg_temp.attempt_as(a, format($q$INSERT INTO public.workout_submissions (user_id, client_session_id, exercise, reps, duration_seconds, started_at, completed_at)
-                                         VALUES (%L, gen_random_uuid(), 'push_up', 20, 60, now() - interval '5 minutes', now() - interval '4 minutes')$q$, a));
-    PERFORM pg_temp.check_('W5.01a', st = 'allowed' AND (SELECT status FROM public.workout_submissions WHERE user_id = a) = 'accepted',
-                           'a client-inserted workout is accepted by the real validator');
-    j := pg_temp.run(a, 'SELECT public.get_weekly_pushup_leaderboard(100)');
-    PERFORM pg_temp.check_('W5.01b', (j -> 'me' ->> 'reps')::int = 20
-                                     AND EXISTS (SELECT 1 FROM jsonb_array_elements(j -> 'entries') e WHERE (e ->> 'is_self')::boolean AND (e ->> 'reps')::int = 20),
-                           'the accepted workout appears for its owner as 20 reps with an is_self row');
+  -- W5.01 a real client insert is validated by the real trigger and then counted.
+  st := pg_temp.attempt_as(a, format(
+    'INSERT INTO public.workout_submissions (user_id, client_session_id, exercise, reps, duration_seconds, started_at, completed_at) VALUES (%L, gen_random_uuid(), %L, %L, %L, %L, %L)',
+    a, 'push_up', 20, 60, v_completed - interval '60 seconds', v_completed
+  ));
+  PERFORM pg_temp.check_('W5.01a', st = 'allowed' AND (SELECT status FROM public.workout_submissions WHERE user_id = a) = 'accepted',
+                         'a client-inserted workout is accepted by the real validator');
+  j := pg_temp.run(a, 'SELECT public.get_weekly_pushup_leaderboard(100)');
+  PERFORM pg_temp.check_('W5.01b', (j -> 'me' ->> 'reps')::int = 20
+                                   AND EXISTS (SELECT 1 FROM jsonb_array_elements(j -> 'entries') e WHERE (e ->> 'is_self')::boolean AND (e ->> 'reps')::int = 20),
+                         'the accepted workout appears for its owner as 20 reps with an is_self row');
 
-    -- W5.02 an overlapping workout is rejected by the validator and adds nothing.
-    st := pg_temp.attempt_as(a, format($q$INSERT INTO public.workout_submissions (user_id, client_session_id, exercise, reps, duration_seconds, started_at, completed_at)
-                                         VALUES (%L, gen_random_uuid(), 'push_up', 30, 60, now() - interval '4 minutes 30 seconds', now() - interval '3 minutes 30 seconds')$q$, a));
-    PERFORM pg_temp.check_('W5.02a', st = 'allowed' AND (SELECT count(*) FROM public.workout_submissions WHERE user_id = a AND status = 'rejected' AND rejection_reason = 'overlaps_accepted_workout') = 1,
-                           'an overlapping second workout is rejected as overlaps_accepted_workout');
-    j := pg_temp.run(a, 'SELECT public.get_weekly_pushup_leaderboard(100)');
-    PERFORM pg_temp.check_('W5.02b', (j -> 'me' ->> 'reps')::int = 20, 'the overlapping workout does not inflate the weekly total (still 20)');
+  -- W5.02 the second workout overlaps the first accepted workout and must be rejected.
+  -- The first range is [v_completed - 60 seconds, v_completed].
+  -- The second range is [v_completed - 30 seconds, v_completed + 30 seconds].
+  st := pg_temp.attempt_as(a, format(
+    'INSERT INTO public.workout_submissions (user_id, client_session_id, exercise, reps, duration_seconds, started_at, completed_at) VALUES (%L, gen_random_uuid(), %L, %L, %L, %L, %L)',
+    a, 'push_up', 30, 60, v_completed - interval '30 seconds', v_completed + interval '30 seconds'
+  ));
+  PERFORM pg_temp.check_('W5.02a', st = 'allowed' AND (SELECT count(*) FROM public.workout_submissions WHERE user_id = a AND status = 'rejected' AND rejection_reason = 'overlaps_accepted_workout') = 1,
+                         'an overlapping second workout is rejected as overlaps_accepted_workout');
+  j := pg_temp.run(a, 'SELECT public.get_weekly_pushup_leaderboard(100)');
+  PERFORM pg_temp.check_('W5.02b', (j -> 'me' ->> 'reps')::int = 20,
+                         'the overlapping workout does not inflate the weekly total');
 
-    -- W5.03 an implausible workout is rejected and adds nothing; user b is then not on the board.
-    st := pg_temp.attempt_as(b, format($q$INSERT INTO public.workout_submissions (user_id, client_session_id, exercise, reps, duration_seconds, started_at, completed_at)
-                                         VALUES (%L, gen_random_uuid(), 'push_up', 500, 60, now() - interval '10 minutes', now() - interval '9 minutes')$q$, b));
-    j2 := pg_temp.run(b, 'SELECT public.get_weekly_pushup_leaderboard(100)');
-    PERFORM pg_temp.check_('W5.03', st = 'allowed' AND (SELECT status FROM public.workout_submissions WHERE user_id = b) = 'rejected'
-                                    AND (j2 -> 'me') = 'null'::jsonb,
-                           'a rejected (implausible) workout is not counted and its owner has no position');
+  -- W5.03 500 reps in 60 seconds exceeds the validator's rep-rate threshold and is rejected.
+  st := pg_temp.attempt_as(b, format(
+    'INSERT INTO public.workout_submissions (user_id, client_session_id, exercise, reps, duration_seconds, started_at, completed_at) VALUES (%L, gen_random_uuid(), %L, %L, %L, %L, %L)',
+    b, 'push_up', 500, 60, v_completed - interval '60 seconds', v_completed
+  ));
+  j2 := pg_temp.run(b, 'SELECT public.get_weekly_pushup_leaderboard(100)');
+  PERFORM pg_temp.check_('W5.03', st = 'allowed' AND (SELECT status FROM public.workout_submissions WHERE user_id = b) = 'rejected'
+                                  AND (j2 -> 'me') = 'null'::jsonb,
+                         'a rejected implausible workout is not counted and its owner has no position');
 
-    -- W5.04 callers see the same board; only their own flag differs.
-    PERFORM pg_temp.check_('W5.04',
-      (SELECT jsonb_agg(e - 'is_self' ORDER BY (e ->> 'rank')::int) FROM jsonb_array_elements(j -> 'entries') e)
-      = (SELECT jsonb_agg(e - 'is_self' ORDER BY (e ->> 'rank')::int) FROM jsonb_array_elements(j2 -> 'entries') e),
-      'the RPC gives two different signed-in users the same rows');
-    PERFORM pg_temp.check_('W5.05', pg_temp.keys_of(j) = 'entries,limit,me,server_now,status,total_athletes,week_end,week_start'
+  -- W5.04 callers see the same board; only their own flag differs.
+  PERFORM pg_temp.check_('W5.04',
+    (SELECT jsonb_agg(e - 'is_self' ORDER BY (e ->> 'rank')::int) FROM jsonb_array_elements(j -> 'entries') e)
+    = (SELECT jsonb_agg(e - 'is_self' ORDER BY (e ->> 'rank')::int) FROM jsonb_array_elements(j2 -> 'entries') e),
+    'the RPC gives two different signed-in users the same rows');
+
+  PERFORM pg_temp.check_('W5.05', pg_temp.keys_of(j) = 'entries,limit,me,server_now,status,total_athletes,week_end,week_start'
                                     AND j ->> 'week_start' = to_char(v_ws AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
                                     AND j ->> 'week_end' = to_char(v_we AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-                           'the RPC reports the current server-side window, Monday 00:00 UTC to the next Monday 00:00 UTC');
-  END IF;
+                         'the RPC reports the current server-side window, Monday 00:00 UTC to the next Monday 00:00 UTC');
 
   -- W5.06 authentication boundaries.
   PERFORM pg_temp.check_('W5.06a', pg_temp.attempt_anon('SELECT public.get_weekly_pushup_leaderboard(5)') = 'refused:42501',
@@ -482,16 +509,16 @@ BEGIN
   PERFORM pg_temp.check_('W5.06c', pg_temp.attempt_as(a, 'SELECT public.get_weekly_pushup_leaderboard(5)') = 'allowed',
                          'a signed-in user can call the RPC');
 
-  -- W5.07 a client cannot reach the internal functions, so cannot pick another user or another week.
+  -- W5.07 a client cannot reach the internal functions.
   PERFORM pg_temp.check_('W5.07',
     pg_temp.attempt_as(a, 'SELECT public.weekly_pushup_ranking(now())') = 'refused:42501'
     AND pg_temp.attempt_as(a, format('SELECT public.weekly_pushup_leaderboard_at(%L, now(), 50)', pg_temp.u(1))) = 'refused:42501'
     AND pg_temp.attempt_as(a, 'SELECT * FROM public.weekly_pushup_week_bounds(now())') = 'refused:42501'
     AND pg_temp.attempt_anon('SELECT public.weekly_pushup_ranking(now())') = 'refused:42501',
-    'authenticated and anon cannot execute any internal function (no arbitrary user, week or instant)');
+    'authenticated and anon cannot execute any internal function');
   PERFORM pg_temp.check_('W5.07b', pg_temp.attempt_as(a, 'SELECT public.get_weekly_pushup_leaderboard(5, 6)') LIKE 'refused:%'
                                    AND pg_temp.attempt_as(a, 'SELECT public.get_weekly_pushup_leaderboard(p_user => gen_random_uuid())') LIKE 'refused:%',
-                         'the RPC accepts no user, week or time argument: any attempt to pass one is refused');
+                         'the RPC accepts no user, week or time argument');
 
   -- W5.08 the leaderboard did not loosen table access: users still read only their own rows.
   PERFORM pg_temp.check_('W5.08a', pg_temp.count_as(a, format('SELECT count(*) FROM public.workout_submissions WHERE user_id = %L', pg_temp.u(1))) = 0
@@ -502,7 +529,7 @@ BEGIN
   PERFORM pg_temp.check_('W5.08c', pg_temp.attempt_as(a, 'UPDATE public.workout_submissions SET reps = 99999') LIKE 'refused:%'
                                    AND pg_temp.attempt_as(a, 'INSERT INTO public.workout_submissions (user_id, client_session_id, reps, duration_seconds, started_at, completed_at, status) '
                                                              || format('VALUES (%L, gen_random_uuid(), 10, 60, now(), now(), %L)', a, 'accepted')) LIKE 'refused:%',
-                         'a client still cannot update a submission or insert one as already accepted: totals cannot be written by clients');
+                         'a client still cannot update a submission or insert one as already accepted');
 END $rpc$;
 
 SELECT 'ALL WEEKLY LEADERBOARD CHECKS PASSED' AS result;
