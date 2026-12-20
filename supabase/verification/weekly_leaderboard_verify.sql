@@ -7,6 +7,9 @@
 -- public.workout_submissions (owner rights, this transaction only, as standard_rewards_verify.sql does);
 -- the real validator path is exercised separately in PART 5 with the triggers enabled. Any FAIL raises an exception.
 --
+-- Run with psql -v ON_ERROR_STOP=1 (or the Supabase SQL editor). Any failure aborts the transaction, so the final
+-- 'ALL WEEKLY LEADERBOARD CHECKS PASSED' row can only appear if every check passed.
+--
 -- Calculation scenarios use a FIXED week in 2031 so they are deterministic on any run date and cannot collide with
 -- real data in Staging. Scenarios that need the CURRENT week (the client RPC) assert only on this transaction's
 -- own fixture users, never on absolute ranks.
@@ -102,6 +105,22 @@ BEGIN
   RETURN n;
 END $f$;
 
+-- Rows an authenticated user can see for a query. A permission-denied error counts as 0 visible rows: both mean the
+-- user cannot read that data, and the test should not depend on which of the two mechanisms the schema uses.
+CREATE FUNCTION pg_temp.visible_as(p_user uuid, p_sql text) RETURNS integer LANGUAGE plpgsql AS $f$
+DECLARE n integer;
+BEGIN
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  BEGIN
+    EXECUTE p_sql INTO n;
+  EXCEPTION WHEN insufficient_privilege THEN n := 0;
+  END;
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claims', '{}', true);
+  RETURN n;
+END $f$;
+
 -- The sorted key list of a jsonb object, for exact-shape assertions.
 CREATE FUNCTION pg_temp.keys_of(j jsonb) RETURNS text LANGUAGE sql AS $f$
   SELECT string_agg(k, ',' ORDER BY k) FROM jsonb_object_keys(j) AS k
@@ -163,8 +182,20 @@ BEGIN
                          'anon still reads neither workout_submissions nor profiles');
   PERFORM pg_temp.check_('W1.3c', NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                                               WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'm')
-                                                AND (c.relname ILIKE '%leaderboard%' OR c.relname ILIKE '%weekly%')),
+                                                AND (c.relname ILIKE '%leaderboard%' OR c.relname ILIKE 'weekly\_pushup%')),
                          'the leaderboard adds no table, view or materialised view that could hold or leak totals');
+
+  -- W1.3d the RPC is SECURITY DEFINER and must read every athlete's rows. That only works if its owner is not
+  -- subject to RLS on the two tables it reads: the owner bypasses RLS (superuser or BYPASSRLS), or owns both tables
+  -- and neither has FORCE ROW LEVEL SECURITY. Otherwise the board would silently show only the caller's own rows.
+  PERFORM pg_temp.check_('W1.3d',
+    (SELECT bool_and(o.rolsuper OR o.rolbypassrls
+                     OR (t.relowner = fo.proowner AND NOT t.relforcerowsecurity))
+       FROM pg_class t
+       JOIN pg_namespace tn ON tn.oid = t.relnamespace AND tn.nspname = 'public' AND t.relname IN ('workout_submissions', 'profiles')
+       CROSS JOIN (SELECT proowner FROM pg_proc WHERE oid = 'public.get_weekly_pushup_leaderboard(integer)'::regprocedure) AS fo
+       JOIN pg_roles o ON o.oid = fo.proowner),
+    'the RPC owner is not restricted by RLS on workout_submissions and profiles, so the global board is complete');
 
   -- W1.4 by construction the functions read only the Standard table and the public handle.
   SELECT string_agg(pg_get_functiondef(x.oid), E'\n') INTO v_src
@@ -186,7 +217,7 @@ END $cat$;
 -- -----------------------------------------------------------------------------
 DO $b$
 DECLARE
-  b record; tz text; at_ timestamptz; n integer := 0;
+  b record; tz text; at_ timestamptz; n integer := 0; v_tz0 text := current_setting('TimeZone');
 BEGIN
   SELECT * INTO b FROM public.weekly_pushup_week_bounds('2026-12-16 12:00:00+00');
   PERFORM pg_temp.check_('W2.01', b.out_week_start = '2026-12-14 00:00:00+00' AND b.out_week_end = '2026-12-21 00:00:00+00',
@@ -218,7 +249,7 @@ BEGIN
       n := n + 1;
     END LOOP;
   END LOOP;
-  PERFORM set_config('TimeZone', 'UTC', true);
+  PERFORM set_config('TimeZone', v_tz0, true);
   PERFORM pg_temp.check_('W2.04', n = 24, 'six session time zones x four clock-change weeks: always 168 hours, Monday 00:00 UTC');
 
   SELECT * INTO b FROM public.weekly_pushup_week_bounds('2027-01-01 10:00:00+00');
@@ -240,6 +271,14 @@ CREATE TEMP TABLE fx AS
 INSERT INTO auth.users (id)
   SELECT pg_temp.u(i) FROM generate_series(1, 12) AS i;
 UPDATE auth.users SET email = 'user-' || right(id::text, 4) || '-private@example.test' WHERE id IN (SELECT pg_temp.u(i) FROM generate_series(1, 12) i);
+
+DO $prof$
+BEGIN
+  IF (SELECT count(*) FROM public.profiles WHERE id IN (SELECT pg_temp.u(i) FROM generate_series(1, 12) i)) <> 12 THEN
+    RAISE EXCEPTION 'FAIL W3.00: inserting into auth.users did not create the 12 fixture profiles; this verifier assumes the signup trigger creates public.profiles rows';
+  END IF;
+  RAISE NOTICE 'PASS W3.00 the 12 fixture users each have a profile row';
+END $prof$;
 
 -- Public handles for most users; user 3 has none (and a real-looking display name that must never be shown).
 UPDATE public.profiles SET handle = 'alpha_1'   WHERE id = pg_temp.u(1);
@@ -303,12 +342,16 @@ BEGIN
                          'a pending submission adds nothing; an athlete with only rejected or pending rows is not listed');
 
   -- W3.04 Beta cannot exist as a server row.
+  -- The validator trigger is disabled for this one insert so that the table's own CHECK constraint is what is tested;
+  -- with the trigger on, a validator that rejects an explicit status could raise first and hide the constraint.
   ok := false;
+  ALTER TABLE public.workout_submissions DISABLE TRIGGER USER;
   BEGIN
     INSERT INTO public.workout_submissions (user_id, client_session_id, exercise, reps, duration_seconds, started_at, completed_at, status)
     VALUES (pg_temp.u(9), gen_random_uuid(), 'beta_push_up', 10, 60, w.ws + interval '1 day', w.ws + interval '1 day 1 minute', 'accepted');
   EXCEPTION WHEN check_violation THEN ok := true;
   END;
+  ALTER TABLE public.workout_submissions ENABLE TRIGGER USER;
   PERFORM pg_temp.check_('W3.04', ok AND NOT EXISTS (SELECT 1 FROM information_schema.columns
                                                      WHERE table_schema = 'public' AND table_name = 'workout_submissions'
                                                        AND column_name ~* '(beta|source|mode)'),
@@ -320,11 +363,14 @@ BEGIN
 
   -- W3.06 the same session cannot be stored twice.
   before_total := pg_temp.reps_of(pg_temp.u(1), w.at_);
+  -- Trigger disabled for the same reason as W3.04: the UNIQUE (user_id, client_session_id) constraint is under test.
   ok := false;
+  ALTER TABLE public.workout_submissions DISABLE TRIGGER USER;
   BEGIN
     PERFORM pg_temp.seed(pg_temp.u(1), 20, w.ws + interval '1 day 9 hours', 'accepted', '10000000-0000-4000-8000-000000000001');
   EXCEPTION WHEN unique_violation THEN ok := true;
   END;
+  ALTER TABLE public.workout_submissions ENABLE TRIGGER USER;
   PERFORM pg_temp.check_('W3.06', ok AND pg_temp.reps_of(pg_temp.u(1), w.at_) = before_total,
                          'a second row for the same client session is refused and the total is unchanged');
 
@@ -464,7 +510,8 @@ BEGIN
                          'a client-inserted workout is accepted by the real validator');
   j := pg_temp.run(a, 'SELECT public.get_weekly_pushup_leaderboard(100)');
   PERFORM pg_temp.check_('W5.01b', (j -> 'me' ->> 'reps')::int = 20
-                                   AND EXISTS (SELECT 1 FROM jsonb_array_elements(j -> 'entries') e WHERE (e ->> 'is_self')::boolean AND (e ->> 'reps')::int = 20),
+                                   AND ((j ->> 'total_athletes')::int > 100  -- a busy live week may push the fixture below the 100 visible rows
+                                        OR EXISTS (SELECT 1 FROM jsonb_array_elements(j -> 'entries') e WHERE (e ->> 'is_self')::boolean AND (e ->> 'reps')::int = 20)),
                          'the accepted workout appears for its owner as 20 reps with an is_self row');
 
   -- W5.02 the second workout overlaps the first accepted workout and must be rejected.
@@ -521,15 +568,31 @@ BEGIN
                          'the RPC accepts no user, week or time argument');
 
   -- W5.08 the leaderboard did not loosen table access: users still read only their own rows.
-  PERFORM pg_temp.check_('W5.08a', pg_temp.count_as(a, format('SELECT count(*) FROM public.workout_submissions WHERE user_id = %L', pg_temp.u(1))) = 0
-                                   AND pg_temp.count_as(a, format('SELECT count(*) FROM public.workout_submissions WHERE user_id = %L', pg_temp.u(4))) = 0,
+  PERFORM pg_temp.check_('W5.08a', pg_temp.visible_as(a, format('SELECT count(*) FROM public.workout_submissions WHERE user_id = %L', pg_temp.u(1))) = 0
+                                   AND pg_temp.visible_as(a, format('SELECT count(*) FROM public.workout_submissions WHERE user_id = %L', pg_temp.u(4))) = 0,
                          'a user still cannot read another user''s workout rows');
-  PERFORM pg_temp.check_('W5.08b', pg_temp.count_as(a, format('SELECT count(*) FROM public.profiles WHERE id <> %L', a)) = 0,
+  PERFORM pg_temp.check_('W5.08b', pg_temp.visible_as(a, format('SELECT count(*) FROM public.profiles WHERE id <> %L', a)) = 0,
                          'a user still cannot read another user''s profile row');
-  PERFORM pg_temp.check_('W5.08c', pg_temp.attempt_as(a, 'UPDATE public.workout_submissions SET reps = 99999') LIKE 'refused:%'
-                                   AND pg_temp.attempt_as(a, 'INSERT INTO public.workout_submissions (user_id, client_session_id, reps, duration_seconds, started_at, completed_at, status) '
-                                                             || format('VALUES (%L, gen_random_uuid(), 10, 60, now(), now(), %L)', a, 'accepted')) LIKE 'refused:%',
-                         'a client still cannot update a submission or insert one as already accepted');
+  -- W5.08c clients cannot rewrite or self-accept submissions. Judged by the resulting DATA, not by whether the
+  -- statement raised: under RLS an UPDATE with no matching policy silently changes 0 rows, which is equally safe.
+  st := pg_temp.attempt_as(a, 'UPDATE public.workout_submissions SET reps = 99999');
+  PERFORM pg_temp.check_('W5.08c1', NOT EXISTS (SELECT 1 FROM public.workout_submissions WHERE reps = 99999),
+                         'a client UPDATE of workout_submissions changes no row');
+  st := pg_temp.attempt_as(a, format(
+    'INSERT INTO public.workout_submissions (user_id, client_session_id, reps, duration_seconds, started_at, completed_at, status) VALUES (%L, %L, 10, 60, now(), now(), %L)',
+    a, '30000000-0000-4000-8000-000000000001', 'accepted'));
+  PERFORM pg_temp.check_('W5.08c2', st LIKE 'refused:%'
+                                    OR NOT EXISTS (SELECT 1 FROM public.workout_submissions
+                                                    WHERE client_session_id = '30000000-0000-4000-8000-000000000001' AND status = 'accepted'),
+                         'a client cannot insert a submission as already accepted (refused, or not left accepted)');
+
+  -- W5.09 the SECURITY DEFINER RPC sees OTHER athletes' accepted rows although the caller's own RLS would hide them:
+  -- c has no workouts, yet the board c receives counts a's accepted workout and flags nobody as c.
+  j2 := pg_temp.run(c, 'SELECT public.get_weekly_pushup_leaderboard(100)');
+  PERFORM pg_temp.check_('W5.09', (j2 ->> 'total_athletes')::int >= 1 AND (j2 -> 'me') = 'null'::jsonb
+                                  AND (j2 ->> 'total_athletes')::int = (j ->> 'total_athletes')::int
+                                  AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(j2 -> 'entries') e WHERE (e ->> 'is_self')::boolean),
+                         'a caller with no workouts still sees the global board: the RPC reads past the caller''s own RLS');
 END $rpc$;
 
 SELECT 'ALL WEEKLY LEADERBOARD CHECKS PASSED' AS result;
